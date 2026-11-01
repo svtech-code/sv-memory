@@ -60,6 +60,30 @@ Por qué el paso 2 es recomendado:
 
 Luego reinicia tu asistente para que recargue la configuración MCP y las nuevas herramientas. Verifica con `sv-memory version` y `sv-memory setup` (tabla de estado de solo lectura).
 
+## Recordar las convenciones del proyecto
+
+sv-memory hace que las convenciones registradas sean vinculantes, no solo
+buscables:
+
+- **Guarda las convenciones como `standard`** (y fija las críticas con
+  `sv_mem_pin`). El Auto-Boot Context Bundle renderiza las Pinned memories y la
+  sección Standards & Conventions **con su regla** (`learned`, con fallback a
+  `why`) y las marca como autoritativas, así los agentes las aplican sin que
+  tengas que repetirlas. Además, `sv_mem_save` sugiere `category="standard"`
+  cuando un journal parece una convención.
+- **Fallback de auto-boot lazy (`autoboot_mode`).** En clientes sin hook de ciclo
+  de vida (OpenCode, Codex, Cursor, Pi), si el modelo omite
+  `sv_mem_session_start`, el servidor MCP igualmente antepone las convenciones
+  del proyecto en la primera llamada a herramienta:
+  - `conventions` (default) — un digest compacto de memorias fijadas + top
+    standards con sus reglas (acotado: pinned 5, standards 3, cada una truncada a
+    `bundle_why_chars`).
+  - `banner` — solo el aviso de una línea (máxima economía de tokens).
+  - `full` — el Auto-Boot Context Bundle completo.
+
+  Configúralo por proyecto o global, p. ej.
+  `sv-memory configure set autoboot_mode banner`.
+
 ## Detalles por agente
 
 > **Fallback de sesión en todos los clientes:** los hooks son la vía preferida

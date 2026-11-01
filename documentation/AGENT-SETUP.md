@@ -60,6 +60,27 @@ Why step 2 is recommended:
 
 Then restart your assistant so it reloads the MCP config and new tools. Verify with `sv-memory version` and `sv-memory setup` (read-only status table).
 
+## Remembering project conventions
+
+sv-memory makes recorded conventions binding, not just searchable:
+
+- **Save conventions as `standard`** (and pin the critical ones with `sv_mem_pin`).
+  The Auto-Boot Context Bundle renders Pinned memories and the Standards &
+  Conventions section **with their rule** (`learned`, falling back to `why`) and
+  marks them authoritative, so agents apply them without you restating them.
+  `sv_mem_save` also nudges you toward `category="standard"` when a journal reads
+  like a convention.
+- **Lazy auto-boot fallback (`autoboot_mode`).** On clients without a lifecycle
+  hook (OpenCode, Codex, Cursor, Pi), if the model skips `sv_mem_session_start`,
+  the MCP server still prepends project conventions on the first tool call:
+  - `conventions` (default) — a compact digest of pinned memories + top standards
+    with their rules (bounded: pinned 5, standards 3, each truncated to
+    `bundle_why_chars`).
+  - `banner` — only the one-line notice (maximum token economy).
+  - `full` — the complete Auto-Boot Context Bundle.
+
+  Set it per project or globally, e.g. `sv-memory configure set autoboot_mode banner`.
+
 ## Per-agent details
 
 > **Session fallback on every client:** hooks are the preferred way to start a

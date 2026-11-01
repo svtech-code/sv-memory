@@ -746,3 +746,43 @@ func TestAutoTopicKeyAndUnifiedSessionEnd(t *testing.T) {
 		t.Errorf("expected session ended message, got: %s", endMsg)
 	}
 }
+
+// TestSaveJournalConventionNudge verifies the golden-rule reinforcement: a
+// journal that reads like a convention is nudged toward category=standard so it
+// becomes authoritative in future Auto-Boot bundles, while ordinary journals
+// and real standards are not nudged.
+func TestSaveJournalConventionNudge(t *testing.T) {
+	tempDir, pool, cfg := setupTestEnv(t)
+	defer cleanupTestEnv(tempDir, pool)
+
+	server := NewServer(pool, cfg)
+	saveTool := server.GetTool("sv_mem_save")
+	ctx := context.Background()
+
+	save := func(category, what, learned string) string {
+		t.Helper()
+		req := mcpgo.CallToolRequest{}
+		req.Params.Name = "sv_mem_save"
+		req.Params.Arguments = map[string]any{
+			"category": category,
+			"what":     what,
+			"why":      "reason",
+			"learned":  learned,
+		}
+		res, err := saveTool.Handler(ctx, req)
+		if err != nil {
+			t.Fatalf("sv_mem_save failed: %v", err)
+		}
+		return textContent(res.Content[0])
+	}
+
+	if out := save("journal", "Commit style", "Always use Conventional Commits"); !strings.Contains(out, "reads like a project convention") {
+		t.Errorf("expected convention nudge for convention-like journal, got: %s", out)
+	}
+	if out := save("journal", "Investigated the build", "Found the failing package"); strings.Contains(out, "reads like a project convention") {
+		t.Errorf("did not expect convention nudge for ordinary journal, got: %s", out)
+	}
+	if out := save("standard", "Commit style", "Always use Conventional Commits"); strings.Contains(out, "reads like a project convention") {
+		t.Errorf("did not expect convention nudge for a standard, got: %s", out)
+	}
+}

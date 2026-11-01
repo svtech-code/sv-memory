@@ -100,7 +100,26 @@ func (s *Server) handleSave(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 		response += s.similarMemoriesHint(what, saved.ID)
 	}
 
+	response += conventionNudge(category, what, learned)
+
 	return mcp.NewToolResultText(response), nil
+}
+
+// conventionNudge suggests reclassifying a journal that reads like a project
+// convention. This reinforces the golden rule: conventions belong in 'standard'
+// (ideally pinned) so they surface as authoritative in the Auto-Boot bundle
+// rather than being buried among progress journals.
+func conventionNudge(category, what, learned string) string {
+	if category != "journal" {
+		return ""
+	}
+	hay := strings.ToLower(what + " " + learned)
+	for _, marker := range []string{"always", "never", "must ", "convention", "prefer ", "naming", "style guide", "standard"} {
+		if strings.Contains(hay, marker) {
+			return "\n\n**Hint:** this journal reads like a project convention. Consider `sv_mem_save(category=\"standard\", topic_key=\"standard/...\")` and `sv_mem_pin` so it becomes an authoritative convention in future sessions."
+		}
+	}
+	return ""
 }
 
 // similarMemoriesHint runs FindSimilarMemories in a goroutine and waits up to
