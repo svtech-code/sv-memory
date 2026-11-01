@@ -5,7 +5,22 @@ Releases are tagged `vX.Y.Z`; the CI pipeline builds and publishes them automati
 
 ## [Unreleased]
 
+## [v0.29.0] - 2026-11-01
+
+### Added
+- **Authoritative project conventions in the Auto-Boot bundle**: `sv_mem_session_start` now renders Pinned memories and the Standards & Conventions section **with their rule** (the `learned` field, falling back to `why`), truncated to `bundle_why_chars`, and precedes them with an authoritative-conventions directive. Pinned conventions also render when no completed session exists, so agents apply recorded conventions instead of forgetting them (`a813b9e`).
+- **Configurable lazy auto-boot with a compact conventions digest (`autoboot_mode`)**: new `autoboot_mode` setting (`conventions` default | `banner` | `full`). On hook-less clients, if a model skips `sv_mem_session_start`, the server prepends a bounded digest of pinned memories + top standards with their rules (`conventions`), the one-line notice only (`banner`), or the full bundle (`full`). Adds `memory.GetConventionsDigest` and `SearchPinnedConventions`/`SearchStandardsConventions` (`23f9b17`).
+- **Model-agnostic non-negotiable workflow card**: the injected protocol now leads with a compact, numbered TL;DR workflow (start → explore/search → obey conventions → spec cycle → save → end) before the detailed `CRITICAL_INSTRUCTIONS`, so weak models on any client stay on the sv-memory workflow (`2eb6ffb`).
+- **`journal` → `standard` nudge on save**: `sv_mem_save` appends a hint when a journal reads like a convention, pointing to `category="standard"` + `sv_mem_pin` so it becomes authoritative (`531c0cb`).
+
+### Changed
+- **Conventions marked authoritative across guidance**: the injected protocol `CRITICAL_INSTRUCTIONS`, `serverInstructions`, the OpenCode/Antigravity skills and the Antigravity always-on rule now state that Pinned memories and Standards & Conventions are authoritative project rules the agent must apply without asking the user to restate them. Mirrored into `spect` §8 (EN/ES) and `AGENTS.md` (`f11983d`).
+
+### Fixed
+- **Pre-release lint and consistency fixes**: extracted `autoBootInjection` so `ensureSessionAutoBoot` stays within `gocyclo <= 15`; added `autoboot_mode` to `sv-memory configure list`; de-duplicated the pinned-conventions header wording. Validated with `golangci-lint v2.12.2` (0 issues), `go vet` and `go test -race -cover` (`7debadc`).
+
 ### Documentation
+- **Project-convention model documented (EN/ES)**: `AGENT-SETUP`, `README` and the `spect` configuration reference describe saving conventions as `standard` (+ pin), the Auto-Boot rule rendering, the save-time nudge, and the `autoboot_mode` modes.
 - **v0.28.0 docs sync (EN/ES)**: documented the server-side lazy session auto-boot, session adoption and adaptive cross-tool chaining in `README`, `ARCHITECTURE`, `AGENT-SETUP` and the getting-started guides; resynced the canonical protocol template in `spect` (removing the stale duplicate `sv_graph_explore` rule and adding tool-name resolution, session-start trigger, workflow/idea lifecycle) and fixed stale `mcp.go` references plus missing split files in `CODEBASE-GUIDE_ES`.
 
 ## [v0.28.0] - 2026-10-24
