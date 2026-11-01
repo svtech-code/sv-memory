@@ -55,6 +55,51 @@ func SearchPinnedMemories(db *sql.DB, projectID string, limit int) ([]*MemorySea
 	return scanCompactMemories(rows)
 }
 
+// Convention is a pinned memory rendered with its rule content, used by the
+// authoritative conventions block in session context and the Auto-Boot bundle.
+type Convention struct {
+	ID       string
+	Category string
+	What     string
+	Why      string
+	Learned  string
+}
+
+// SearchPinnedConventions returns pinned memories with their rule content
+// (why/learned), most recently created first. Unlike SearchPinnedMemories it
+// carries the fields needed to render the convention rule, so an agent can
+// apply the convention without an extra sv_mem_get round-trip.
+func SearchPinnedConventions(db *sql.DB, projectID string, limit int) ([]*Convention, error) {
+	query := `SELECT id, category, what, COALESCE(why, ''), COALESCE(learned, '')
+	FROM memories
+	WHERE project_id = ? AND pinned = 1 AND deleted_at IS NULL
+	ORDER BY created_at DESC`
+	var args []interface{}
+	args = append(args, projectID)
+	if limit > 0 {
+		query += " LIMIT ?"
+		args = append(args, limit)
+	}
+	rows, err := db.Query(query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to search pinned conventions: %w", err)
+	}
+	defer rows.Close()
+
+	var out []*Convention
+	for rows.Next() {
+		var c Convention
+		if sErr := rows.Scan(&c.ID, &c.Category, &c.What, &c.Why, &c.Learned); sErr != nil {
+			return nil, fmt.Errorf("failed to scan pinned convention: %w", sErr)
+		}
+		out = append(out, &c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate pinned conventions: %w", err)
+	}
+	return out, nil
+}
+
 // SearchMemoriesCompactScoped searches memories scoped to a project with an
 // optional category and path filter. matchMode is "all" (every token must
 // match, default), "any" (broader recall — one or more tokens match), or

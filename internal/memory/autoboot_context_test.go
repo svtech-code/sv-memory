@@ -598,3 +598,62 @@ func TestAutoBootBundleSurfacesIdeasAndFiltersPostCommit(t *testing.T) {
 		t.Errorf("expected applied changes summary count, got:\n%s", bundle)
 	}
 }
+
+// TestAutoBootBundleRendersAuthoritativeConventions guards the fix for
+// "sv-memory forgets project conventions": pinned and non-pinned standards must
+// surface WITH their learned rule, and pinned conventions must render even when
+// no completed session exists.
+func TestAutoBootBundleRendersAuthoritativeConventions(t *testing.T) {
+	tempDir := t.TempDir()
+	database, err := db.InitDB(filepath.Join(tempDir, "bundle_conventions.db"))
+	if err != nil {
+		t.Fatalf("InitDB error: %v", err)
+	}
+	defer database.Close()
+
+	const projectID = "proj-bundle-conventions"
+	if err = db.RegisterProject(database, projectID, "Bundle Conventions", tempDir); err != nil {
+		t.Fatalf("RegisterProject error: %v", err)
+	}
+
+	// Pinned standard with a learned rule; note there is NO completed session.
+	pinnedMem, err := SaveMemory(database, &Memory{
+		ProjectID: projectID, Category: "standard", What: "Topic keys are kebab-case",
+		Why: "Consistency", Learned: "Always kebab-case in English",
+		CreatedAt: time.Now().Add(-time.Hour),
+	})
+	if err != nil {
+		t.Fatalf("SaveMemory pinned: %v", err)
+	}
+	if err = PinMemory(database, projectID, pinnedMem.ID); err != nil {
+		t.Fatalf("PinMemory: %v", err)
+	}
+
+	// Non-pinned standard with a learned rule.
+	if _, err = SaveMemory(database, &Memory{
+		ProjectID: projectID, Category: "standard", What: "Commit format",
+		Why: "Conventional commits", Learned: "Use type(scope): description",
+		CreatedAt: time.Now(),
+	}); err != nil {
+		t.Fatalf("SaveMemory standard: %v", err)
+	}
+
+	bundle, err := GetAutoBootBundle(context.Background(), database, projectID, AutoBootOptions{})
+	if err != nil {
+		t.Fatalf("GetAutoBootBundle: %v", err)
+	}
+
+	wants := []string{
+		"authoritative project conventions",
+		"Topic keys are kebab-case",
+		"*Rule:* Always kebab-case in English",
+		"**Standards & Conventions:**",
+		"Commit format",
+		"*Rule:* Use type(scope): description",
+	}
+	for _, want := range wants {
+		if !strings.Contains(bundle, want) {
+			t.Errorf("bundle missing %q, got:\n%s", want, bundle)
+		}
+	}
+}

@@ -150,6 +150,22 @@ func GetLastSession(db *sql.DB, projectID string) (*Session, error) {
 }
 
 func GetSessionContext(db *sql.DB, projectID string, limit int) (string, error) {
+	part, err := getSessionContextPart(db, projectID, limit)
+	if err != nil {
+		return "", err
+	}
+	var sb strings.Builder
+	sb.WriteString(part)
+	renderPinnedMemories(&sb, db, projectID)
+	return sb.String(), nil
+}
+
+// getSessionContextPart renders the previous-session section (header, saved
+// memories, prompts) WITHOUT pinned conventions. Pinned conventions are
+// rendered separately so the Auto-Boot bundle can surface them, with their rule
+// content, even when no completed session exists, and without duplicating them
+// inside the session section.
+func getSessionContextPart(db *sql.DB, projectID string, limit int) (string, error) {
 	if limit <= 0 {
 		limit = 10
 	}
@@ -174,7 +190,6 @@ func GetSessionContext(db *sql.DB, projectID string, limit int) (string, error) 
 	}
 	renderSessionMemories(&sb, mems)
 	renderUserPrompts(&sb, db, projectID, session.ID)
-	renderPinnedSection(&sb, db, projectID)
 	return sb.String(), nil
 }
 
@@ -240,17 +255,32 @@ func renderUserPrompts(sb *strings.Builder, db *sql.DB, projectID, sessionID str
 	}
 }
 
-// renderPinnedSection surfaces pinned memories first so key decisions stay
-// visible regardless of session recency (sv_mem_pin).
-func renderPinnedSection(sb *strings.Builder, db *sql.DB, projectID string) {
-	pinned, err := SearchPinnedMemories(db, projectID, 5)
+// renderPinnedMemories surfaces pinned memories with their rule content so the
+// project conventions stay visible AND actionable regardless of session
+// recency, and even when no prior session exists (sv_mem_pin). It is rendered
+// both by session context (sv_mem_context) and at the top of the Auto-Boot
+// bundle, so the agent can apply the convention without an extra sv_mem_get.
+func renderPinnedMemories(sb *strings.Builder, db *sql.DB, projectID string) {
+	pinned, err := SearchPinnedConventions(db, projectID, 5)
 	if err != nil || len(pinned) == 0 {
 		return
 	}
-	fmt.Fprintf(sb, "\n**📌 Pinned memories (%d):**\n", len(pinned))
+	fmt.Fprintf(sb, "\n**📌 Pinned memories — authoritative project conventions (%d):**\n", len(pinned))
 	for _, m := range pinned {
-		fmt.Fprintf(sb, "- [%s] **%s** (ID: %s)\n", strings.ToUpper(m.Category), m.What, m.ID)
+		fmt.Fprintf(sb, "- **[%s] %s** (ID: %s)\n", strings.ToUpper(m.Category), security.SanitizeText(m.What), m.ID)
+		if rule := conventionRule(m.Learned, m.Why); rule != "" {
+			fmt.Fprintf(sb, "  *Rule:* %s\n", TruncateText(security.SanitizeText(rule), BundleWhyCharsLimit()))
+		}
 	}
+}
+
+// conventionRule returns the most actionable content for a convention: the
+// learned rule when present, otherwise the rationale.
+func conventionRule(learned, why string) string {
+	if strings.TrimSpace(learned) != "" {
+		return learned
+	}
+	return why
 }
 
 // AutoBootOptions controls how the Auto-Boot context bundle is assembled. When
@@ -270,6 +300,7 @@ type bundleCandidate struct {
 	cat       string
 	what      string
 	why       string
+	learned   string
 	pinned    bool
 	createdAt time.Time
 	section   int
@@ -287,7 +318,7 @@ type bundleSection struct {
 
 var autoBootSections = []bundleSection{
 	{title: "Key Architectural Decisions", where: "category IN ('architecture', 'decision')", withWhy: true, cap: 3},
-	{title: "Standards & Conventions", where: "category = 'standard'", withWhy: false, cap: 2},
+	{title: "Standards & Conventions", where: "category = 'standard'", withWhy: true, cap: 3},
 	{title: "Recent Work & Known Issues", where: "category IN ('bugfix', 'journal') AND COALESCE(why, '') NOT LIKE 'automatic post-commit capture for %'", withWhy: false, cap: 2},
 	{title: "Active Ideas", where: "category = 'idea' AND what NOT LIKE 'RESUELTO:%'", withWhy: false, cap: 2},
 	// Postmortems are the most reusable lesson (what went wrong and how to avoid
@@ -308,6 +339,11 @@ var autoBootSections = []bundleSection{
 func GetAutoBootBundle(ctx context.Context, db *sql.DB, projectID string, opts AutoBootOptions) (string, error) {
 	var sb strings.Builder
 	sb.WriteString("### 🚀 Auto-Boot Context Bundle\n\n")
+	sb.WriteString("> **The Pinned memories and Standards & Conventions below are authoritative project conventions — apply them without waiting for the user to restate them.**\n")
+
+	// Pinned conventions render first, with their rule content, so they are
+	// always visible even when no completed session exists.
+	renderPinnedMemories(&sb, db, projectID)
 
 	shown := collectShownAndSession(db, projectID, &sb)
 	bySection, combined := collectAutoBootCandidates(db, projectID, opts, shown)
@@ -323,7 +359,7 @@ func GetAutoBootBundle(ctx context.Context, db *sql.DB, projectID string, opts A
 // a set of memory IDs to deduplicate against in the per-category sections.
 func collectShownAndSession(db *sql.DB, projectID string, sb *strings.Builder) map[string]bool {
 	shown := map[string]bool{}
-	sessCtx, err := GetSessionContext(db, projectID, 0)
+	sessCtx, err := getSessionContextPart(db, projectID, 0)
 	if err != nil || sessCtx == "" || strings.HasPrefix(sessCtx, "No previous session") || strings.HasPrefix(sessCtx, "No recorded sessions.") {
 		return shown
 	}
@@ -361,7 +397,7 @@ func collectAutoBootCandidates(db *sql.DB, projectID string, opts AutoBootOption
 			}
 		}
 		rows, err := db.Query(`
-			SELECT id, category, what, why, pinned, created_at
+			SELECT id, category, what, COALESCE(why, ''), COALESCE(learned, ''), pinned, created_at
 			FROM memories
 			WHERE project_id = ? AND `+sec.where+` AND deleted_at IS NULL
 			ORDER BY created_at DESC LIMIT ?`, projectID, limit)
@@ -372,7 +408,7 @@ func collectAutoBootCandidates(db *sql.DB, projectID string, opts AutoBootOption
 			var c bundleCandidate
 			var pinned sql.NullInt64
 			var createdStr string
-			if sErr := rows.Scan(&c.id, &c.cat, &c.what, &c.why, &pinned, &createdStr); sErr != nil {
+			if sErr := rows.Scan(&c.id, &c.cat, &c.what, &c.why, &c.learned, &pinned, &createdStr); sErr != nil {
 				continue
 			}
 			if shown[c.id] {
@@ -568,12 +604,17 @@ func renderBundleCandidates(items []bundleCandidate, withWhy bool, reasons map[s
 	out := make([]string, 0, len(items))
 	for _, c := range items {
 		if withWhy {
-			why := c.why
-			if r, ok := reasons[c.id]; ok && r != "" {
-				why += " — " + r
+			// Standards surface their learned rule (the actionable convention);
+			// decisions/architecture/postmortems surface their rationale.
+			label, body := "Why", c.why
+			if c.cat == "standard" && strings.TrimSpace(c.learned) != "" {
+				label, body = "Rule", c.learned
 			}
-			why = TruncateText(security.SanitizeText(why), BundleWhyCharsLimit())
-			out = append(out, fmt.Sprintf("- **[%s] %s** (ID: %s)\n  *Why:* %s", strings.ToUpper(c.cat), security.SanitizeText(c.what), c.id, why))
+			if r, ok := reasons[c.id]; ok && r != "" {
+				body += " — " + r
+			}
+			body = TruncateText(security.SanitizeText(body), BundleWhyCharsLimit())
+			out = append(out, fmt.Sprintf("- **[%s] %s** (ID: %s)\n  *%s:* %s", strings.ToUpper(c.cat), security.SanitizeText(c.what), c.id, label, body))
 		} else {
 			out = append(out, fmt.Sprintf("- **[%s] %s** (ID: %s)", strings.ToUpper(c.cat), security.SanitizeText(c.what), c.id))
 		}
