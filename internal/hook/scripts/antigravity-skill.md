@@ -28,6 +28,10 @@ Manage a coding session to group memories and enable context recovery:
 
 After a compaction or context reset, call `sv_mem_context` to recover the last session state.
 
+## Project conventions are authoritative
+
+The Auto-Boot Context Bundle surfaces **Pinned memories** and **Standards & Conventions**. Treat them as binding project rules: apply them before writing code and never ask the user to restate a convention that is already recorded. If a recorded convention conflicts with the request, surface the conflict instead of silently ignoring it.
+
 ## Progressive Disclosure (save tokens)
 
 Use the 3-layer pattern instead of dumping everything:

@@ -130,6 +130,23 @@ func TestProtocolTemplateTeachesToolNameResolution(t *testing.T) {
 	}
 }
 
+// TestProtocolTemplateEnforcesAuthoritativeConventions guards the rule that
+// makes sv-memory actually apply recorded project conventions instead of
+// waiting for the user to restate them — the core fix for "it forgets our
+// conventions".
+func TestProtocolTemplateEnforcesAuthoritativeConventions(t *testing.T) {
+	required := []string{
+		"**Authoritative conventions:**",
+		"authoritative project rules",
+		"MUST NOT ask the user to restate a convention",
+	}
+	for _, s := range required {
+		if !strings.Contains(protocolTemplate, s) {
+			t.Errorf("protocolTemplate is missing the authoritative-conventions marker %q", s)
+		}
+	}
+}
+
 // TestProtocolTemplateGuidesGraphFirst guards the injected template against
 // losing the graph-exploration guidance: the graph is the agent's substitute
 // for grep/read on indexed code, so the template must lead with explore-first

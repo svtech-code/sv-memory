@@ -31,6 +31,7 @@ Config/docs-only changes are exempt.
 
 ## While working
 
+- **Conventions are authoritative:** Auto-Boot Pinned memories and Standards & Conventions are binding — apply them before writing code; never ask the user to restate them.
 - Save decisions, standards and non-obvious bugfixes with `sv_mem_save`
   (`sv_mem_suggest_topic_key` gives a stable topic key).
 - Learn user workflow preferences per project: save as `standard/user-workflow-...`
