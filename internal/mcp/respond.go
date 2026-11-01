@@ -160,7 +160,15 @@ func (s *Server) ensureSessionAutoBoot(toolName string) string {
 		return ""
 	}
 	s.lazySessionID = session.ID
+	return s.autoBootInjection(session)
+}
 
+// autoBootInjection renders the content injected on lazy auto-boot according to
+// autoboot_mode: a compact conventions digest (default), the one-line notice
+// only (banner), or the complete Auto-Boot bundle (full). Extracted from
+// ensureSessionAutoBoot to keep that function within the cyclomatic-complexity
+// budget.
+func (s *Server) autoBootInjection(session *memory.Session) string {
 	switch s.cfg.Settings.AutoBootMode {
 	case config.AutoBootModeFull:
 		if bundle, bErr := memory.GetAutoBootBundle(context.Background(), s.pool.Reader, s.cfg.ProjectID, memory.AutoBootOptions{}); bErr == nil && bundle != "" {

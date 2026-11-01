@@ -266,7 +266,7 @@ func renderPinnedMemories(sb *strings.Builder, db *sql.DB, projectID string) {
 		return
 	}
 	sb.WriteString("\n")
-	renderConventionGroup(sb, "📌 Pinned memories — authoritative project conventions", pinned, nil)
+	renderConventionGroup(sb, "📌 Pinned memories", pinned, nil)
 }
 
 // GetConventionsDigest renders a compact digest of authoritative project
