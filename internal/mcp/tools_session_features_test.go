@@ -11,6 +11,7 @@ import (
 
 	mcpgo "github.com/mark3labs/mcp-go/mcp"
 	mcpserver "github.com/mark3labs/mcp-go/server"
+	"github.com/svtech-code/sv-memory/internal/config"
 	"github.com/svtech-code/sv-memory/internal/graph"
 	"github.com/svtech-code/sv-memory/internal/memory"
 )
@@ -232,6 +233,78 @@ func TestLazySessionAutoBootSkipsWhenSessionAlreadyActive(t *testing.T) {
 	pool.Reader.QueryRow("SELECT count(*) FROM sessions WHERE project_id = ? AND status = 'active'", cfg.ProjectID).Scan(&activeCount)
 	if activeCount != 1 {
 		t.Fatalf("expected 1 active session, got %d", activeCount)
+	}
+}
+
+// TestLazyAutoBootModeConventionsInjectsDigest verifies the default
+// autoboot_mode=conventions prepends the authoritative conventions digest on
+// the first hook-less tool call, so a weak model applies conventions without
+// calling sv_mem_session_start.
+func TestLazyAutoBootModeConventionsInjectsDigest(t *testing.T) {
+	tempDir, pool, cfg := setupTestEnv(t)
+	defer cleanupTestEnv(tempDir, pool)
+
+	mem, err := memory.SaveMemory(pool.Writer, &memory.Memory{
+		ProjectID: cfg.ProjectID, Category: "standard", What: "Topic keys are kebab-case",
+		Why: "Consistency", Learned: "Always kebab-case in English",
+	})
+	if err != nil {
+		t.Fatalf("failed to seed standard: %v", err)
+	}
+	if err = memory.PinMemory(pool.Writer, cfg.ProjectID, mem.ID); err != nil {
+		t.Fatalf("failed to pin standard: %v", err)
+	}
+	cfg.Settings.AutoBootMode = config.AutoBootModeConventions
+
+	srv := NewServer(pool, cfg)
+	req := mcpgo.CallToolRequest{}
+	req.Params.Name = "sv_mem_search"
+	req.Params.Arguments = map[string]any{"query": "kebab"}
+	res, err := srv.GetTool("sv_mem_search").Handler(context.Background(), req)
+	if err != nil {
+		t.Fatalf("sv_mem_search failed: %v", err)
+	}
+	out := textContent(res.Content[0])
+	if !strings.Contains(out, "[sv-memory Auto-Boot]") {
+		t.Fatalf("expected Auto-Boot banner, got:\n%s", out)
+	}
+	if !strings.Contains(out, "*Rule:* Always kebab-case in English") {
+		t.Fatalf("expected conventions digest with rule, got:\n%s", out)
+	}
+}
+
+// TestLazyAutoBootModeBannerSkipsDigest verifies autoboot_mode=banner keeps the
+// maximum token economy: only the notice, no conventions digest.
+func TestLazyAutoBootModeBannerSkipsDigest(t *testing.T) {
+	tempDir, pool, cfg := setupTestEnv(t)
+	defer cleanupTestEnv(tempDir, pool)
+
+	mem, err := memory.SaveMemory(pool.Writer, &memory.Memory{
+		ProjectID: cfg.ProjectID, Category: "standard", What: "Topic keys are kebab-case",
+		Why: "Consistency", Learned: "Always kebab-case in English",
+	})
+	if err != nil {
+		t.Fatalf("failed to seed standard: %v", err)
+	}
+	if err = memory.PinMemory(pool.Writer, cfg.ProjectID, mem.ID); err != nil {
+		t.Fatalf("failed to pin standard: %v", err)
+	}
+	cfg.Settings.AutoBootMode = config.AutoBootModeBanner
+
+	srv := NewServer(pool, cfg)
+	req := mcpgo.CallToolRequest{}
+	req.Params.Name = "sv_mem_search"
+	req.Params.Arguments = map[string]any{"query": "kebab"}
+	res, err := srv.GetTool("sv_mem_search").Handler(context.Background(), req)
+	if err != nil {
+		t.Fatalf("sv_mem_search failed: %v", err)
+	}
+	out := textContent(res.Content[0])
+	if !strings.Contains(out, "[sv-memory Auto-Boot]") {
+		t.Fatalf("expected Auto-Boot banner, got:\n%s", out)
+	}
+	if strings.Contains(out, "*Rule:* Always kebab-case in English") {
+		t.Fatalf("banner mode must not inject the conventions digest, got:\n%s", out)
 	}
 }
 

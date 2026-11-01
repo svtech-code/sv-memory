@@ -43,7 +43,32 @@ const (
 	DefaultGraphWatchDebounceMs   = 2000
 	DefaultStaleSessionHours      = 24
 	DefaultReviewLimit            = 10
+	DefaultAutoBootMode           = AutoBootModeConventions
 )
+
+// Auto-boot modes for the lazy session bootstrap. "conventions" (default)
+// injects a compact, high-value digest of pinned memories + standards so agents
+// on hook-less clients apply project conventions without the full bundle;
+// "banner" injects only the one-line notice (maximum token economy); "full"
+// injects the complete Auto-Boot Context Bundle.
+const (
+	AutoBootModeConventions = "conventions"
+	AutoBootModeBanner      = "banner"
+	AutoBootModeFull        = "full"
+)
+
+// NormalizeAutoBootMode returns a valid auto-boot mode, defaulting to
+// "conventions" for empty or unrecognized values.
+func NormalizeAutoBootMode(mode string) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case AutoBootModeBanner:
+		return AutoBootModeBanner
+	case AutoBootModeFull:
+		return AutoBootModeFull
+	default:
+		return AutoBootModeConventions
+	}
+}
 
 // Settings is a typed snapshot of the tunable configuration. Every field holds
 // an effective value (default already applied), so consumers never re-implement
@@ -66,6 +91,7 @@ type Settings struct {
 	DefaultReviewLimit     int
 	PruneStaleDays         int
 	GraphBoost             bool
+	AutoBootMode           string
 }
 
 // DefaultSettings returns the compiled-in defaults. It is the base for
@@ -89,6 +115,7 @@ func DefaultSettings() Settings {
 		DefaultReviewLimit:     DefaultReviewLimit,
 		PruneStaleDays:         0,
 		GraphBoost:             true,
+		AutoBootMode:           DefaultAutoBootMode,
 	}
 }
 
@@ -138,6 +165,7 @@ func loadSettings() Settings {
 	s.GraphWatcherEnabled = viper.GetBool("graph_watcher_enabled")
 	s.GraphBoost = viper.GetBool("graph_boost")
 	s.PruneStaleDays = viper.GetInt("prune_stale_days")
+	s.AutoBootMode = NormalizeAutoBootMode(viper.GetString("autoboot_mode"))
 	return s
 }
 
@@ -165,6 +193,7 @@ func LoadGlobalAndLocalConfig(projPath string) {
 	viper.SetDefault("graph_watcher_enabled", true)
 	viper.SetDefault("graph_watch_debounce_ms", 2000)
 	viper.SetDefault("stale_session_hours", 24)
+	viper.SetDefault("autoboot_mode", DefaultAutoBootMode)
 
 	// Routing recipe defaults (all enabled).
 	viper.SetDefault("routing.recipes.nextjs.enabled", true)

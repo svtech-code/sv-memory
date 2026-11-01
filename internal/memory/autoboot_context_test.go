@@ -657,3 +657,64 @@ func TestAutoBootBundleRendersAuthoritativeConventions(t *testing.T) {
 		}
 	}
 }
+
+// TestGetConventionsDigest guards the compact digest used by lazy auto-boot on
+// hook-less clients: it must render pinned conventions and top standards with
+// their rule, and be empty when the project has neither.
+func TestGetConventionsDigest(t *testing.T) {
+	tempDir := t.TempDir()
+	database, err := db.InitDB(filepath.Join(tempDir, "digest.db"))
+	if err != nil {
+		t.Fatalf("InitDB error: %v", err)
+	}
+	defer database.Close()
+
+	const projectID = "proj-digest"
+	if err = db.RegisterProject(database, projectID, "Digest", tempDir); err != nil {
+		t.Fatalf("RegisterProject error: %v", err)
+	}
+
+	// No pinned memories and no standards -> empty digest.
+	digest, err := GetConventionsDigest(database, projectID)
+	if err != nil {
+		t.Fatalf("GetConventionsDigest empty: %v", err)
+	}
+	if digest != "" {
+		t.Errorf("expected empty digest, got %q", digest)
+	}
+
+	// Pinned decision with a learned rule, plus a non-pinned standard.
+	pinnedMem, err := SaveMemory(database, &Memory{
+		ProjectID: projectID, Category: "decision", What: "Use Go for the server",
+		Why: "Single binary", Learned: "Keep logic inside internal/mcp",
+	})
+	if err != nil {
+		t.Fatalf("SaveMemory pinned: %v", err)
+	}
+	if err = PinMemory(database, projectID, pinnedMem.ID); err != nil {
+		t.Fatalf("PinMemory: %v", err)
+	}
+	if _, err = SaveMemory(database, &Memory{
+		ProjectID: projectID, Category: "standard", What: "Commit format",
+		Why: "Conventional commits", Learned: "Use type(scope): description",
+	}); err != nil {
+		t.Fatalf("SaveMemory standard: %v", err)
+	}
+
+	digest, err = GetConventionsDigest(database, projectID)
+	if err != nil {
+		t.Fatalf("GetConventionsDigest: %v", err)
+	}
+	for _, want := range []string{
+		"Pinned conventions",
+		"Use Go for the server",
+		"*Rule:* Keep logic inside internal/mcp",
+		"Standards & Conventions",
+		"Commit format",
+		"*Rule:* Use type(scope): description",
+	} {
+		if !strings.Contains(digest, want) {
+			t.Errorf("digest missing %q, got:\n%s", want, digest)
+		}
+	}
+}

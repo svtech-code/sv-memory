@@ -70,19 +70,40 @@ type Convention struct {
 // carries the fields needed to render the convention rule, so an agent can
 // apply the convention without an extra sv_mem_get round-trip.
 func SearchPinnedConventions(db *sql.DB, projectID string, limit int) ([]*Convention, error) {
+	return queryConventions(db, projectID, "", true, limit)
+}
+
+// SearchStandardsConventions returns `standard` memories with their rule
+// content (learned/why), most recently created first. Used to seed the compact
+// conventions digest with the project's top standards.
+func SearchStandardsConventions(db *sql.DB, projectID string, limit int) ([]*Convention, error) {
+	return queryConventions(db, projectID, "standard", false, limit)
+}
+
+// queryConventions is the shared convention query: project-scoped, optionally
+// pinned-only and/or category-filtered, ordered by recency, carrying why and
+// learned so the rule can be rendered without a second round-trip.
+func queryConventions(db *sql.DB, projectID, category string, pinnedOnly bool, limit int) ([]*Convention, error) {
+	where := "project_id = ? AND deleted_at IS NULL"
+	args := []interface{}{projectID}
+	if pinnedOnly {
+		where += " AND pinned = 1"
+	}
+	if category != "" {
+		where += " AND category = ?"
+		args = append(args, category)
+	}
 	query := `SELECT id, category, what, COALESCE(why, ''), COALESCE(learned, '')
 	FROM memories
-	WHERE project_id = ? AND pinned = 1 AND deleted_at IS NULL
+	WHERE ` + where + `
 	ORDER BY created_at DESC`
-	var args []interface{}
-	args = append(args, projectID)
 	if limit > 0 {
 		query += " LIMIT ?"
 		args = append(args, limit)
 	}
 	rows, err := db.Query(query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("failed to search pinned conventions: %w", err)
+		return nil, fmt.Errorf("failed to search conventions: %w", err)
 	}
 	defer rows.Close()
 
@@ -90,12 +111,12 @@ func SearchPinnedConventions(db *sql.DB, projectID string, limit int) ([]*Conven
 	for rows.Next() {
 		var c Convention
 		if sErr := rows.Scan(&c.ID, &c.Category, &c.What, &c.Why, &c.Learned); sErr != nil {
-			return nil, fmt.Errorf("failed to scan pinned convention: %w", sErr)
+			return nil, fmt.Errorf("failed to scan convention: %w", sErr)
 		}
 		out = append(out, &c)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to iterate pinned conventions: %w", err)
+		return nil, fmt.Errorf("failed to iterate conventions: %w", err)
 	}
 	return out, nil
 }

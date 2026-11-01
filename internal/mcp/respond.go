@@ -9,6 +9,7 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"github.com/svtech-code/sv-memory/internal/config"
 	"github.com/svtech-code/sv-memory/internal/memory"
 )
 
@@ -122,9 +123,11 @@ func (s *Server) markSessionBooted() {
 
 // ensureSessionAutoBoot lazily starts an active session on the first non-session
 // tool call when neither a platform hook nor sv_mem_session_start has started
-// one. Returns a concise 1-line notice prompting the agent to call
-// sv_mem_session_start for the full Auto-Boot Context Bundle while guaranteeing
-// an active session in SQLite immediately.
+// one. What it injects is controlled by autoboot_mode: "conventions" (default)
+// prepends a compact authoritative-conventions digest so agents on hook-less
+// clients apply project conventions without the full bundle; "banner" injects
+// only the notice (token-max economy); "full" injects the complete Auto-Boot
+// bundle. It always guarantees an active session in SQLite immediately.
 func (s *Server) ensureSessionAutoBoot(toolName string) string {
 	if isSessionLifecycleTool(toolName) || s.sessionBooted.Load() {
 		return ""
@@ -145,6 +148,9 @@ func (s *Server) ensureSessionAutoBoot(toolName string) string {
 		_, _ = memory.CloseStaleSessions(s.pool.Writer, s.cfg.ProjectID, time.Duration(staleHours)*time.Hour)
 	}
 
+	// A pre-existing active session was almost certainly started by a platform
+	// hook (Claude Code / Antigravity) that already injected the bundle into the
+	// turn, so do not repeat it here.
 	if active, err := memory.GetActiveSession(s.pool.Reader, s.cfg.ProjectID); err == nil && active != nil {
 		return ""
 	}
@@ -155,7 +161,34 @@ func (s *Server) ensureSessionAutoBoot(toolName string) string {
 	}
 	s.lazySessionID = session.ID
 
-	return fmt.Sprintf("> **[sv-memory Auto-Boot]** Session `%s` auto-started (call `sv_mem_session_start` to load the Auto-Boot Context Bundle, and `sv_mem_session_end` when done).\n\n", session.ID)
+	switch s.cfg.Settings.AutoBootMode {
+	case config.AutoBootModeFull:
+		if bundle, bErr := memory.GetAutoBootBundle(context.Background(), s.pool.Reader, s.cfg.ProjectID, memory.AutoBootOptions{}); bErr == nil && bundle != "" {
+			return s.autoBootNotice(session, true) + bundle + "\n\n"
+		}
+		return s.autoBootNotice(session, false)
+	case config.AutoBootModeBanner:
+		return s.autoBootNotice(session, false)
+	default: // config.AutoBootModeConventions
+		if digest, dErr := memory.GetConventionsDigest(s.pool.Reader, s.cfg.ProjectID); dErr == nil && digest != "" {
+			return s.autoBootNotice(session, true) + digest + "\n\n"
+		}
+		return s.autoBootNotice(session, false)
+	}
+}
+
+// autoBootNotice renders the one-line Auto-Boot header. When conventions follow,
+// it tells the agent they are authoritative; otherwise it points to
+// sv_mem_session_start for the full bundle.
+func (s *Server) autoBootNotice(session *memory.Session, withConventions bool) string {
+	sessionNote := "Session auto-started"
+	if session != nil && session.ID != "" {
+		sessionNote = fmt.Sprintf("Session `%s` auto-started", session.ID)
+	}
+	if withConventions {
+		return fmt.Sprintf("> **[sv-memory Auto-Boot]** %s. The project conventions below are authoritative — apply them without waiting for the user to restate them. Call `sv_mem_session_start` for the full bundle and `sv_mem_session_end` when done.\n\n", sessionNote)
+	}
+	return fmt.Sprintf("> **[sv-memory Auto-Boot]** %s. Call `sv_mem_session_start` to load the Auto-Boot Context Bundle (project conventions) and `sv_mem_session_end` when done.\n\n", sessionNote)
 }
 
 // consumeLazySession returns and clears a session that was lazily auto-started

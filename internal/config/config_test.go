@@ -7,6 +7,26 @@ import (
 	"testing"
 )
 
+func TestNormalizeAutoBootMode(t *testing.T) {
+	cases := map[string]string{
+		"":            AutoBootModeConventions,
+		"conventions": AutoBootModeConventions,
+		"CONVENTIONS": AutoBootModeConventions,
+		"banner":      AutoBootModeBanner,
+		" full ":      AutoBootModeFull,
+		"full":        AutoBootModeFull,
+		"unknown":     AutoBootModeConventions,
+	}
+	for in, want := range cases {
+		if got := NormalizeAutoBootMode(in); got != want {
+			t.Errorf("NormalizeAutoBootMode(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := DefaultSettings().AutoBootMode; got != AutoBootModeConventions {
+		t.Errorf("DefaultSettings().AutoBootMode = %q, want %q", got, AutoBootModeConventions)
+	}
+}
+
 func TestGenerateProjectID(t *testing.T) {
 	path1 := "/path/to/project"
 	path2 := "/path/to/project/"

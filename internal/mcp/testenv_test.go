@@ -28,12 +28,17 @@ func setupTestEnv(t *testing.T) (string, *db.Pool, *config.Config) {
 		t.Fatalf("failed to create DBPool: %v", err)
 	}
 
+	// Default the test environment to banner mode so unrelated handler tests are
+	// not polluted by the lazy auto-boot conventions digest; tests that exercise
+	// the digest set AutoBootMode explicitly.
+	settings := config.DefaultSettings()
+	settings.AutoBootMode = config.AutoBootModeBanner
 	cfg := &config.Config{
 		DBPath:    dbPath,
 		ProjectID: "mcp-test-proj-id",
 		ProjName:  "MCP Test Project",
 		ProjPath:  tempDir,
-		Settings:  config.DefaultSettings(),
+		Settings:  settings,
 	}
 
 	// Register project

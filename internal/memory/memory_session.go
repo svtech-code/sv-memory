@@ -265,13 +265,59 @@ func renderPinnedMemories(sb *strings.Builder, db *sql.DB, projectID string) {
 	if err != nil || len(pinned) == 0 {
 		return
 	}
-	fmt.Fprintf(sb, "\n**📌 Pinned memories — authoritative project conventions (%d):**\n", len(pinned))
-	for _, m := range pinned {
-		fmt.Fprintf(sb, "- **[%s] %s** (ID: %s)\n", strings.ToUpper(m.Category), security.SanitizeText(m.What), m.ID)
-		if rule := conventionRule(m.Learned, m.Why); rule != "" {
-			fmt.Fprintf(sb, "  *Rule:* %s\n", TruncateText(security.SanitizeText(rule), BundleWhyCharsLimit()))
-		}
+	sb.WriteString("\n")
+	renderConventionGroup(sb, "📌 Pinned memories — authoritative project conventions", pinned, nil)
+}
+
+// GetConventionsDigest renders a compact digest of authoritative project
+// conventions — pinned memories plus the top standards, each with its rule.
+// It powers the lazy auto-boot on hook-less clients so agents apply project
+// conventions without injecting the full Auto-Boot bundle (token economy).
+func GetConventionsDigest(db *sql.DB, projectID string) (string, error) {
+	pinned, err := SearchPinnedConventions(db, projectID, 5)
+	if err != nil {
+		return "", err
 	}
+	standards, err := SearchStandardsConventions(db, projectID, 3)
+	if err != nil {
+		return "", err
+	}
+	seen := make(map[string]bool, len(pinned))
+	var sb strings.Builder
+	renderConventionGroup(&sb, "📌 Pinned conventions", pinned, seen)
+	renderConventionGroup(&sb, "📐 Standards & Conventions", standards, seen)
+	return strings.TrimSpace(sb.String()), nil
+}
+
+// renderConventionGroup writes one labelled group of conventions with their
+// rules, skipping IDs already rendered in a prior group (pinned standards are
+// not repeated). A nil seen map disables de-duplication.
+func renderConventionGroup(sb *strings.Builder, title string, items []*Convention, seen map[string]bool) {
+	var lines []string
+	for _, c := range items {
+		if seen != nil && seen[c.ID] {
+			continue
+		}
+		if seen != nil {
+			seen[c.ID] = true
+		}
+		lines = append(lines, renderConventionItem(c))
+	}
+	if len(lines) == 0 {
+		return
+	}
+	fmt.Fprintf(sb, "**%s (authoritative — obey):**\n", title)
+	sb.WriteString(strings.Join(lines, "\n"))
+	sb.WriteString("\n\n")
+}
+
+// renderConventionItem renders one convention line with its rule.
+func renderConventionItem(c *Convention) string {
+	item := fmt.Sprintf("- **[%s] %s** (ID: %s)", strings.ToUpper(c.Category), security.SanitizeText(c.What), c.ID)
+	if rule := conventionRule(c.Learned, c.Why); rule != "" {
+		item += "\n  *Rule:* " + TruncateText(security.SanitizeText(rule), BundleWhyCharsLimit())
+	}
+	return item
 }
 
 // conventionRule returns the most actionable content for a convention: the
