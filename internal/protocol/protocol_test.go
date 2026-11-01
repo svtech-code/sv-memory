@@ -130,6 +130,31 @@ func TestProtocolTemplateTeachesToolNameResolution(t *testing.T) {
 	}
 }
 
+// TestProtocolTemplateLeadsWithWorkflowCard guards the model-agnostic TL;DR
+// card: it must be the first thing after the title (before the detailed
+// CRITICAL_INSTRUCTIONS) so a weak model that dilutes the long protocol still
+// reads the ordered, non-negotiable workflow.
+func TestProtocolTemplateLeadsWithWorkflowCard(t *testing.T) {
+	card := "## TL;DR — the non-negotiable workflow (any model, any client)"
+	cardIdx := strings.Index(protocolTemplate, card)
+	if cardIdx < 0 {
+		t.Fatalf("protocolTemplate is missing the TL;DR workflow card")
+	}
+	if critIdx := strings.Index(protocolTemplate, "<CRITICAL_INSTRUCTIONS>"); critIdx >= 0 && cardIdx > critIdx {
+		t.Errorf("TL;DR card must appear before <CRITICAL_INSTRUCTIONS>")
+	}
+	for _, marker := range []string{
+		"Before any code",
+		"binding project rules",
+		"never ask the user to restate them",
+		"run the Spec Cycle",
+	} {
+		if !strings.Contains(protocolTemplate, marker) {
+			t.Errorf("workflow card is missing marker %q", marker)
+		}
+	}
+}
+
 // TestProtocolTemplateEnforcesAuthoritativeConventions guards the rule that
 // makes sv-memory actually apply recorded project conventions instead of
 // waiting for the user to restate them — the core fix for "it forgets our
