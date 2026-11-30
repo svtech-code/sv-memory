@@ -155,6 +155,7 @@ var migrations = []migration{
 	{14, "add_change_lifecycle", addChangeLifecycle},
 	{15, "add_spec_requirements", addSpecRequirements},
 	{16, "add_change_capability_path", addChangeCapabilityPath},
+	{17, "add_performance_indexes", addPerformanceIndexes},
 }
 
 func applyMigrations(db *sql.DB) error {
@@ -723,6 +724,19 @@ func addChangeCapabilityPath(db *sql.DB) error {
 	if !exists {
 		if _, err := db.Exec("ALTER TABLE changes ADD COLUMN capability_path TEXT;"); err != nil {
 			return fmt.Errorf("failed to add column capability_path to changes: %w", err)
+		}
+	}
+	return nil
+}
+
+func addPerformanceIndexes(db *sql.DB) error {
+	stmts := []string{
+		`CREATE INDEX IF NOT EXISTS idx_memories_active_pinned ON memories(project_id, created_at DESC) WHERE deleted_at IS NULL AND pinned = 1;`,
+		`CREATE INDEX IF NOT EXISTS idx_memories_active_cat_created ON memories(project_id, category, created_at DESC) WHERE deleted_at IS NULL;`,
+	}
+	for _, stmt := range stmts {
+		if _, err := db.Exec(stmt); err != nil {
+			return fmt.Errorf("failed to create performance index: %w", err)
 		}
 	}
 	return nil

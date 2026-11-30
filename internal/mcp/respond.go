@@ -186,11 +186,38 @@ func (s *Server) autoBootInjection(session *memory.Session) string {
 	case config.AutoBootModeBanner:
 		return s.autoBootNotice(session, false)
 	default: // config.AutoBootModeConventions
-		if digest, dErr := memory.GetConventionsDigest(s.pool.Reader, s.cfg.ProjectID); dErr == nil && digest != "" {
+		if digest, dErr := s.getConventionsDigestCached(); dErr == nil && digest != "" {
 			return s.autoBootNotice(session, true) + digest + "\n\n"
 		}
 		return s.autoBootNotice(session, false)
 	}
+}
+
+func (s *Server) getConventionsDigestCached() (string, error) {
+	s.digestMu.RLock()
+	if s.cachedDigestValid {
+		d := s.cachedDigest
+		s.digestMu.RUnlock()
+		return d, nil
+	}
+	s.digestMu.RUnlock()
+
+	digest, err := memory.GetConventionsDigest(s.pool.Reader, s.cfg.ProjectID)
+	if err != nil {
+		return "", err
+	}
+	s.digestMu.Lock()
+	s.cachedDigest = digest
+	s.cachedDigestValid = true
+	s.digestMu.Unlock()
+	return digest, nil
+}
+
+func (s *Server) invalidateConventionsDigest() {
+	s.digestMu.Lock()
+	s.cachedDigestValid = false
+	s.cachedDigest = ""
+	s.digestMu.Unlock()
 }
 
 // autoBootNotice renders the one-line Auto-Boot header. When conventions follow,

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"runtime"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -17,6 +18,7 @@ type Pool struct {
 func (p *Pool) Close() error {
 	var wErr, rErr error
 	if p.Writer != nil {
+		_, _ = p.Writer.Exec("PRAGMA optimize;")
 		wErr = p.Writer.Close()
 	}
 	if p.Reader != nil {
@@ -67,7 +69,11 @@ func openDBWithTuning(dbPath string, isWriter bool) (*sql.DB, error) {
 			return nil, err
 		}
 	}
-	pragmaParams := "_pragma=foreign_keys(ON)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=temp_store(MEMORY)&_pragma=cache_size(-20000)&_pragma=mmap_size(268435456)&_pragma=busy_timeout(5000)"
+	cacheSize := "-8000"
+	if isWriter {
+		cacheSize = "-16000"
+	}
+	pragmaParams := "_pragma=foreign_keys(ON)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=temp_store(MEMORY)&_pragma=cache_size(" + cacheSize + ")&_pragma=mmap_size(268435456)&_pragma=busy_timeout(5000)"
 	var dsn string
 	if !isWriter {
 		dsn = "file:" + dbPath + "?mode=ro&" + pragmaParams
@@ -85,9 +91,15 @@ func openDBWithTuning(dbPath string, isWriter bool) (*sql.DB, error) {
 		db.SetMaxIdleConns(1)
 	} else {
 		// Readers outnumber writers: WAL allows many concurrent readers while
-		// the single writer serializes commits. 16 open readers comfortably
-		// covers bursts of parallel tool calls without saturating SQLite.
-		maxReaders := 16
+		// the single writer serializes commits. Cap at min(NumCPU, 8) (min 2)
+		// to keep memory bounded while covering parallel tool bursts.
+		maxReaders := runtime.NumCPU()
+		if maxReaders > 8 {
+			maxReaders = 8
+		}
+		if maxReaders < 2 {
+			maxReaders = 2
+		}
 		db.SetMaxOpenConns(maxReaders)
 		db.SetMaxIdleConns(maxReaders)
 		// Readers are long-lived: recycling WAL read connections adds churn

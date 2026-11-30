@@ -260,13 +260,18 @@ func renderUserPrompts(sb *strings.Builder, db *sql.DB, projectID, sessionID str
 // recency, and even when no prior session exists (sv_mem_pin). It is rendered
 // both by session context (sv_mem_context) and at the top of the Auto-Boot
 // bundle, so the agent can apply the convention without an extra sv_mem_get.
-func renderPinnedMemories(sb *strings.Builder, db *sql.DB, projectID string) {
+func renderPinnedMemories(sb *strings.Builder, db *sql.DB, projectID string) []string {
 	pinned, err := SearchPinnedConventions(db, projectID, 5)
 	if err != nil || len(pinned) == 0 {
-		return
+		return nil
 	}
 	sb.WriteString("\n")
 	renderConventionGroup(sb, "📌 Pinned memories", pinned, nil)
+	ids := make([]string, len(pinned))
+	for i, c := range pinned {
+		ids[i] = c.ID
+	}
+	return ids
 }
 
 // GetConventionsDigest renders a compact digest of authoritative project
@@ -389,9 +394,9 @@ func GetAutoBootBundle(ctx context.Context, db *sql.DB, projectID string, opts A
 
 	// Pinned conventions render first, with their rule content, so they are
 	// always visible even when no completed session exists.
-	renderPinnedMemories(&sb, db, projectID)
+	pinnedIDs := renderPinnedMemories(&sb, db, projectID)
 
-	shown := collectShownAndSession(db, projectID, &sb)
+	shown := collectShownAndSession(db, projectID, &sb, pinnedIDs)
 	bySection, combined := collectAutoBootCandidates(db, projectID, opts, shown)
 	selected, reasons := selectAutoBootCandidates(ctx, db, projectID, opts, bySection, combined)
 	renderAutoBootSections(&sb, selected, reasons)
@@ -403,8 +408,11 @@ func GetAutoBootBundle(ctx context.Context, db *sql.DB, projectID string, opts A
 
 // collectShownAndSession writes the previous-session context to sb and returns
 // a set of memory IDs to deduplicate against in the per-category sections.
-func collectShownAndSession(db *sql.DB, projectID string, sb *strings.Builder) map[string]bool {
-	shown := map[string]bool{}
+func collectShownAndSession(db *sql.DB, projectID string, sb *strings.Builder, pinnedIDs []string) map[string]bool {
+	shown := make(map[string]bool, len(pinnedIDs))
+	for _, id := range pinnedIDs {
+		shown[id] = true
+	}
 	sessCtx, err := getSessionContextPart(db, projectID, 0)
 	if err != nil || sessCtx == "" || strings.HasPrefix(sessCtx, "No previous session") || strings.HasPrefix(sessCtx, "No recorded sessions.") {
 		return shown
@@ -418,20 +426,18 @@ func collectShownAndSession(db *sql.DB, projectID string, sb *strings.Builder) m
 			}
 		}
 	}
-	if pinned, pErr := SearchPinnedMemories(db, projectID, 20); pErr == nil {
-		for _, m := range pinned {
-			shown[m.ID] = true
-		}
-	}
 	return shown
 }
 
-// collectAutoBootCandidates queries the candidate pool per section. With a goal
-// the pool is widened so the relevance ranking has material; without a goal it
-// stays at the section cap (pure recency).
+// collectAutoBootCandidates queries the candidate pool for all sections in a
+// single UNION ALL round-trip. With a goal the per-section limit is widened so
+// relevance ranking has material; without a goal it stays at the section cap.
 func collectAutoBootCandidates(db *sql.DB, projectID string, opts AutoBootOptions, shown map[string]bool) ([][]bundleCandidate, []bundleCandidate) {
 	bySection := make([][]bundleCandidate, len(autoBootSections))
 	var combined []bundleCandidate
+
+	parts := make([]string, 0, len(autoBootSections))
+	args := make([]interface{}, 0, len(autoBootSections)*3)
 	for si, sec := range autoBootSections {
 		limit := sec.cap
 		if opts.Goal != "" {
@@ -442,35 +448,41 @@ func collectAutoBootCandidates(db *sql.DB, projectID string, opts AutoBootOption
 				limit = 15
 			}
 		}
-		rows, err := db.Query(`
-			SELECT id, category, what, COALESCE(why, ''), COALESCE(learned, ''), pinned, created_at
+		parts = append(parts, `SELECT section_idx, id, category, what, COALESCE(why, ''), COALESCE(learned, ''), pinned, created_at FROM (
+			SELECT ? AS section_idx, id, category, what, why, learned, pinned, created_at
 			FROM memories
 			WHERE project_id = ? AND `+sec.where+` AND deleted_at IS NULL
-			ORDER BY created_at DESC LIMIT ?`, projectID, limit)
-		if err != nil {
+			ORDER BY created_at DESC LIMIT ?
+		)`)
+		args = append(args, si, projectID, limit)
+	}
+
+	rows, err := db.Query(strings.Join(parts, " UNION ALL "), args...)
+	if err != nil {
+		return bySection, combined
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var si int
+		var c bundleCandidate
+		var pinned sql.NullInt64
+		var createdStr string
+		if sErr := rows.Scan(&si, &c.id, &c.cat, &c.what, &c.why, &c.learned, &pinned, &createdStr); sErr != nil {
 			continue
 		}
-		for rows.Next() {
-			var c bundleCandidate
-			var pinned sql.NullInt64
-			var createdStr string
-			if sErr := rows.Scan(&c.id, &c.cat, &c.what, &c.why, &c.learned, &pinned, &createdStr); sErr != nil {
-				continue
-			}
-			if shown[c.id] {
-				continue
-			}
-			c.pinned = pinned.Valid && pinned.Int64 == 1
-			if t, pErr := parseTime(createdStr); pErr == nil {
-				c.createdAt = t
-			}
-			c.section = si
-			bySection[si] = append(bySection[si], c)
-			if opts.Semantic {
-				combined = append(combined, c)
-			}
+		if si < 0 || si >= len(autoBootSections) || shown[c.id] {
+			continue
 		}
-		rows.Close()
+		c.pinned = pinned.Valid && pinned.Int64 == 1
+		if t, pErr := parseTime(createdStr); pErr == nil {
+			c.createdAt = t
+		}
+		c.section = si
+		bySection[si] = append(bySection[si], c)
+		if opts.Semantic {
+			combined = append(combined, c)
+		}
 	}
 	return bySection, combined
 }

@@ -79,6 +79,8 @@ func (s *Server) handleSave(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 	// The actual write happens asynchronously; errors go to stderr.
 	// SQLite write has already succeeded at this point.
 	if saved.Category == "standard" {
+		s.invalidateConventionsDigest()
+		s.invalidateConventionsDigest()
 		_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
 	}
 	s.scheduleSync()
@@ -197,6 +199,7 @@ func (s *Server) handleUpdate(ctx context.Context, req mcp.CallToolRequest) (*mc
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to update memory: %v", err)), nil
 	}
+	s.invalidateConventionsDigest()
 	_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
 	s.scheduleSync()
 
@@ -254,6 +257,7 @@ func (s *Server) handlePin(ctx context.Context, req mcp.CallToolRequest) (*mcp.C
 		if err := memory.UnpinMemory(s.pool.Writer, s.cfg.ProjectID, id); err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("failed to unpin memory: %v", err)), nil
 		}
+		s.invalidateConventionsDigest()
 		_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
 		s.scheduleSync()
 		return mcp.NewToolResultText(fmt.Sprintf("Memory %s unpinned.", id)), nil
@@ -261,6 +265,7 @@ func (s *Server) handlePin(ctx context.Context, req mcp.CallToolRequest) (*mcp.C
 		if err := memory.PinMemory(s.pool.Writer, s.cfg.ProjectID, id); err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("failed to pin memory: %v", err)), nil
 		}
+		s.invalidateConventionsDigest()
 		_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
 		s.scheduleSync()
 		return mcp.NewToolResultText(fmt.Sprintf("Memory %s pinned. It will surface first in sv_mem_context.", id)), nil
@@ -280,6 +285,7 @@ func (s *Server) handleDelete(ctx context.Context, req mcp.CallToolRequest) (*mc
 	if err := memory.DeleteMemory(s.pool.Writer, s.cfg.ProjectID, id, hard); err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to delete memory: %v", err)), nil
 	}
+	s.invalidateConventionsDigest()
 	_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
 	s.scheduleSync()
 

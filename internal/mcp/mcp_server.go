@@ -119,6 +119,11 @@ type Server struct {
 	usedMemSearch    atomic.Bool
 	usedGraphExplore atomic.Bool
 	usedSpecFlow     atomic.Bool
+
+	// In-memory cache for GetConventionsDigest, invalidated on memory writes.
+	digestMu          sync.RWMutex
+	cachedDigest      string
+	cachedDigestValid bool
 }
 
 // gitMetadata holds the branch, short commit, and author read from git for a
@@ -170,6 +175,12 @@ func StartServer(pool *db.Pool, cfg *config.Config) error {
 		s.fileWatcher = graph.StartWatcher(ctx, pool.Writer, cfg.ProjectID, cfg.ProjPath,
 			graph.WatcherConfig{Debounce: debounce})
 	}
+
+	// Pre-warm GlobalGraphCache asynchronously so the first sv_graph_explore
+	// call avoids cold-start graph loading latency.
+	go func() {
+		_, _ = s.getOrLoadGraph()
+	}()
 
 	go func() {
 		<-ctx.Done()
