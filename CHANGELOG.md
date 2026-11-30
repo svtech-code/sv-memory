@@ -5,6 +5,27 @@ Releases are tagged `vX.Y.Z`; the CI pipeline builds and publishes them automati
 
 ## [Unreleased]
 
+## [v0.30.0] - 2026-11-30
+
+### Added
+- **Turn-0 conventions projection (`.sv-memory/conventions.md`) & OpenCode v2 `instructions` wiring**: `memory.SyncConventionsProjection` atomically projects pinned memories and top standards into `.sv-memory/conventions.md` on `sv_mem_save` (`standard`/pinned), `sv_mem_pin`, `sv_mem_update`, `sv_mem_delete`, `sv_mem_session_start`, lazy auto-boot, and `sv-memory setup opencode`. `configureOpenCode` idempotently registers `".sv-memory/conventions.md"` in `opencode.json` `instructions` (`31b4a68`).
+- **Configurable MCP `tool_profile` (`core` | `standard` | `full`)**: new `tool_profile` setting defaulting to `core` (15 essential workflow tools instead of 34), reducing per-turn schema token overhead and improving tool selection on weak/medium models. `standard` restores extended tools; `full` or `SV_MEMORY_FULL_TOOLS=1` exposes all 42 tools (`ad7efc3`).
+- **One-call convention pinning via `sv_mem_save`**: optional `pinned="true"` parameter lets `core`-profile agents save and pin a convention in a single tool call while immediately refreshing `.sv-memory/conventions.md` and invalidating the digest cache.
+- **Native Go Antigravity (`agy`) hook subcommands**: `sv-memory hooks agy-preinvocation` and `sv-memory hooks agy-pretool` replace `python3` shell logic with zero-dependency Go handlers (`910f6af`).
+- **SQLite migration v17 (`add_performance_indexes`)**: adds partial indexes `idx_memories_active_pinned` and `idx_memories_active_cat_created` on `memories` for `deleted_at IS NULL` (`b8ddaf1`).
+
+### Changed
+- **Compact `serverInstructions` and condensed `AGENTS.md` protocol**: `serverInstructions` is front-loaded within 471 characters (fitting under the 512-char client truncation threshold), and `protocolTemplate` is condensed from ~158 lines to ~60 lines while preserving all mandatory rules, TL;DR workflow card, graph-first anti-patterns, and spec-cycle markers; mirrored into `documentation/spect.md` and `documentation/spect_ES.md` §8 (`31b4a68`, `ad7efc3`).
+- **CLI `configure list`**: now displays `tool_profile` alongside `autoboot_mode`.
+
+### Performance
+- **SQLite pool & Auto-Boot query consolidation**: `openDBWithTuning` caps `maxReaders` at `min(runtime.NumCPU(), 8)` with `cache_size(-8000)` (readers) / `cache_size(-16000)` (writer) and runs `PRAGMA optimize` in `Pool.Close`; `collectAutoBootCandidates` collapses 6 section queries into a single `UNION ALL` query and deduplicates pinned IDs unconditionally; `Server` caches `ConventionsDigest` in memory (invalidated on writes) and `StartServer` pre-warms `GlobalGraphCache` asynchronously (`b8ddaf1`).
+
+### Fixed
+- **Antigravity (`agy`) `read_file` interception & active-session conventions**: `PreToolUse` matcher now includes `read_file|view_file|grep_search|list_dir`; `agy-preinvocation` injects the `ConventionsDigest` using the current `systemMessage` contract (replacing deprecated `ephemeralMessage`) even when a previous session is still active (`910f6af`).
+- **MCP lazy auto-boot on orphaned active sessions**: `ensureSessionAutoBoot` adopts active sessions older than 5 minutes and injects the configured conventions digest/bundle instead of silently returning empty (`31b4a68`).
+- **Benchmark & CI lint fixes**: `BenchmarkToolResponseTokens` uses `ToolProfileStandard` for `sv_mem_timeline`/`sv_mem_context`; resolved `govet` `shadow` warnings in `conventions_projection_test.go` and lowered `handleSave` cyclomatic complexity below `15`.
+
 ## [v0.29.0] - 2026-11-01
 
 ### Added
