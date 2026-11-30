@@ -37,17 +37,9 @@ func (s *Server) handleSave(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 	if topicKey == "" && category != "journal" {
 		topicKey = memory.SuggestTopicKey(category, what)
 	}
-	sessionID := req.GetString("session_id", "")
+	sessionID := s.resolveSaveSessionID(req)
 	pinnedStr := req.GetString("pinned", "")
 	pinned := pinnedStr == "true" || pinnedStr == "1"
-
-	// Auto-associate with active session if no explicit session_id provided
-	if sessionID == "" {
-		_ = s.ensureSessionAutoBoot("sv_mem_save")
-		if active, actErr := memory.GetActiveSession(s.pool.Reader, s.cfg.ProjectID); actErr == nil && active != nil {
-			sessionID = active.ID
-		}
-	}
 
 	// Git metadata is cached for gitCacheTTL to avoid shelling out to git on
 	// every save (up to 4 subprocesses per call in the worst case).
@@ -78,16 +70,28 @@ func (s *Server) handleSave(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 	}
 	debugLog("mem_save SQLite write for id=%s took %s", saved.ID, time.Since(startSave))
 
-	// Schedule a debounced Git sync (500ms coalescing window).
-	// The actual write happens asynchronously; errors go to stderr.
-	// SQLite write has already succeeded at this point.
 	if saved.Category == "standard" || saved.Pinned {
 		s.invalidateConventionsDigest()
 		_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
 	}
 	s.scheduleSync()
 
-	// Build contextual response based on what SaveMemory did
+	return mcp.NewToolResultText(s.buildSaveResponse(saved, category, what, learned)), nil
+}
+
+func (s *Server) resolveSaveSessionID(req mcp.CallToolRequest) string {
+	sessionID := req.GetString("session_id", "")
+	if sessionID != "" {
+		return sessionID
+	}
+	_ = s.ensureSessionAutoBoot("sv_mem_save")
+	if active, actErr := memory.GetActiveSession(s.pool.Reader, s.cfg.ProjectID); actErr == nil && active != nil {
+		return active.ID
+	}
+	return ""
+}
+
+func (s *Server) buildSaveResponse(saved *memory.Memory, category, what, learned string) string {
 	var action string
 	if saved.DuplicateCount > 0 {
 		action = fmt.Sprintf("duplicate suppressed (count: %d)", saved.DuplicateCount)
@@ -98,18 +102,10 @@ func (s *Server) handleSave(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 	}
 
 	response := fmt.Sprintf("Successfully %s memory (ID: %s) and synced to Git workspace (.sv-memory/memories.json)", action, saved.ID)
-
-	// Conflict surfacing: check for similar titles after save. Duplicate
-	// suppressions already know the similar memory, so the extra FTS5 pass is
-	// skipped there. The check is time-boxed so a slow search never blocks the
-	// save response.
 	if saved.DuplicateCount == 0 && saved.RevisionCount <= 1 {
 		response += s.similarMemoriesHint(what, saved.ID)
 	}
-
-	response += conventionNudge(category, what, learned)
-
-	return mcp.NewToolResultText(response), nil
+	return response + conventionNudge(category, what, learned)
 }
 
 // conventionNudge suggests reclassifying a journal that reads like a project

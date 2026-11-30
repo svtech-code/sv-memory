@@ -19,20 +19,20 @@ func TestSyncConventionsProjectionLifecycle(t *testing.T) {
 	}
 	defer database.Close()
 
-	if err := db.RegisterProject(database, "p1", "proj", ws); err != nil {
-		t.Fatalf("RegisterProject: %v", err)
+	if rErr := db.RegisterProject(database, "p1", "proj", ws); rErr != nil {
+		t.Fatalf("RegisterProject: %v", rErr)
 	}
 
-	if err := SyncConventionsProjection(database, "p1", ws); err != nil {
-		t.Fatalf("SyncConventionsProjection without .sv-memory: %v", err)
+	if sErr := SyncConventionsProjection(database, "p1", ws); sErr != nil {
+		t.Fatalf("SyncConventionsProjection without .sv-memory: %v", sErr)
 	}
 	if _, statErr := os.Stat(ConventionsProjectionPath(ws)); !os.IsNotExist(statErr) {
 		t.Fatalf("expected no conventions.md when .sv-memory dir is absent")
 	}
 
 	// Create .sv-memory and save a pinned standard.
-	if err := os.MkdirAll(filepath.Join(ws, ".sv-memory"), 0755); err != nil {
-		t.Fatalf("mkdir: %v", err)
+	if mkErr := os.MkdirAll(filepath.Join(ws, ".sv-memory"), 0755); mkErr != nil {
+		t.Fatalf("mkdir: %v", mkErr)
 	}
 	mem, err := SaveMemory(database, &Memory{
 		ProjectID: "p1",
@@ -46,8 +46,8 @@ func TestSyncConventionsProjectionLifecycle(t *testing.T) {
 		t.Fatalf("SaveMemory: %v", err)
 	}
 
-	if err := SyncConventionsProjection(database, "p1", ws); err != nil {
-		t.Fatalf("SyncConventionsProjection: %v", err)
+	if sErr := SyncConventionsProjection(database, "p1", ws); sErr != nil {
+		t.Fatalf("SyncConventionsProjection: %v", sErr)
 	}
 	raw, err := os.ReadFile(ConventionsProjectionPath(ws))
 	if err != nil {
@@ -58,11 +58,11 @@ func TestSyncConventionsProjectionLifecycle(t *testing.T) {
 	}
 
 	// Deleting the only convention removes conventions.md cleanly.
-	if err := DeleteMemory(database, "p1", mem.ID, true); err != nil {
-		t.Fatalf("DeleteMemory: %v", err)
+	if dErr := DeleteMemory(database, "p1", mem.ID, true); dErr != nil {
+		t.Fatalf("DeleteMemory: %v", dErr)
 	}
-	if err := SyncConventionsProjection(database, "p1", ws); err != nil {
-		t.Fatalf("SyncConventionsProjection after delete: %v", err)
+	if sErr := SyncConventionsProjection(database, "p1", ws); sErr != nil {
+		t.Fatalf("SyncConventionsProjection after delete: %v", sErr)
 	}
 	if _, statErr := os.Stat(ConventionsProjectionPath(ws)); !os.IsNotExist(statErr) {
 		t.Errorf("expected conventions.md removed when no conventions remain")
