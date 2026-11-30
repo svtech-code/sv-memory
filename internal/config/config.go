@@ -44,7 +44,31 @@ const (
 	DefaultStaleSessionHours      = 24
 	DefaultReviewLimit            = 10
 	DefaultAutoBootMode           = AutoBootModeConventions
+	DefaultToolProfile            = ToolProfileCore
 )
+
+// Tool profiles control which MCP tools are advertised by the server.
+// "core" (default) exposes only the 15 essential workflow tools for maximum
+// token economy and weak-model accuracy; "standard" adds extended tools;
+// "full" exposes every tool including admin/maintenance tools.
+const (
+	ToolProfileCore     = "core"
+	ToolProfileStandard = "standard"
+	ToolProfileFull     = "full"
+)
+
+// NormalizeToolProfile returns a valid tool profile, defaulting to "core" for
+// empty or unrecognized values.
+func NormalizeToolProfile(profile string) string {
+	switch strings.ToLower(strings.TrimSpace(profile)) {
+	case ToolProfileStandard:
+		return ToolProfileStandard
+	case ToolProfileFull:
+		return ToolProfileFull
+	default:
+		return ToolProfileCore
+	}
+}
 
 // Auto-boot modes for the lazy session bootstrap. "conventions" (default)
 // injects a compact, high-value digest of pinned memories + standards so agents
@@ -92,6 +116,7 @@ type Settings struct {
 	PruneStaleDays         int
 	GraphBoost             bool
 	AutoBootMode           string
+	ToolProfile            string
 }
 
 // DefaultSettings returns the compiled-in defaults. It is the base for
@@ -116,6 +141,7 @@ func DefaultSettings() Settings {
 		PruneStaleDays:         0,
 		GraphBoost:             true,
 		AutoBootMode:           DefaultAutoBootMode,
+		ToolProfile:            DefaultToolProfile,
 	}
 }
 
@@ -166,6 +192,7 @@ func loadSettings() Settings {
 	s.GraphBoost = viper.GetBool("graph_boost")
 	s.PruneStaleDays = viper.GetInt("prune_stale_days")
 	s.AutoBootMode = NormalizeAutoBootMode(viper.GetString("autoboot_mode"))
+	s.ToolProfile = NormalizeToolProfile(viper.GetString("tool_profile"))
 	return s
 }
 
@@ -193,6 +220,7 @@ func LoadGlobalAndLocalConfig(projPath string) {
 	viper.SetDefault("graph_watcher_enabled", true)
 	viper.SetDefault("graph_watch_debounce_ms", 2000)
 	viper.SetDefault("stale_session_hours", 24)
+	viper.SetDefault("tool_profile", DefaultToolProfile)
 	viper.SetDefault("autoboot_mode", DefaultAutoBootMode)
 
 	// Routing recipe defaults (all enabled).

@@ -3,6 +3,8 @@ package mcp
 import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+
+	"github.com/svtech-code/sv-memory/internal/config"
 )
 
 // Tool describes a single MCP tool exposed by the sv-memory server.
@@ -13,10 +15,12 @@ type Tool struct {
 	Name        string
 	Description string
 	// Hidden marks maintenance/admin/infra tools that are NOT registered on
-	// the default server. They are only registered when SV_MEMORY_FULL_TOOLS
-	// is truthy, keeping the per-request tool surface (and its token cost)
-	// small for agents by default. Core tools leave Hidden unset (zero value).
+	// core/standard servers. They are only registered when SV_MEMORY_FULL_TOOLS
+	// is truthy or tool_profile is "full".
 	Hidden bool
+	// Extended marks secondary tools that are omitted in the default "core"
+	// profile (15 essential tools) and enabled in "standard" or "full".
+	Extended bool
 }
 
 // AllTools enumerates every tool the sv-memory MCP server exposes, with a
@@ -27,46 +31,89 @@ type Tool struct {
 var AllTools = []Tool{
 	{Name: "sv_mem_save", Description: "TRIGGER: ALWAYS use this IMMEDIATELY after a complex bugfix, design decision, or new standard. Persist a decision, bugfix, journal, or standard to project memory (with optional topic_key upsert)."},
 	{Name: "sv_mem_update", Description: "Partially update an existing memory by ID (what, why, learned, where_path, impact, errors_faced, next_steps)."},
-	{Name: "sv_mem_suggest_topic_key", Description: "Generate a stable 'category/kebab-case' topic_key for upsert semantics."},
+	{Name: "sv_mem_suggest_topic_key", Description: "Generate a stable 'category/kebab-case' topic_key for upsert semantics.", Extended: true},
 	{Name: "sv_mem_session_start", Description: "TRIGGER: ALWAYS call FIRST at the start of a session (unless a hook already injected the Auto-Boot bundle) or after a context reset. Register the session and receive the Auto-Boot Context Bundle (previous session summary, key decisions, standards, recent bugfixes, journals, top graph hubs)."},
 	{Name: "sv_mem_session_end", Description: "USE WHEN: finishing work or the session. End the active session with a summary to enable context recovery."},
-	{Name: "sv_mem_session_summary", Description: "USE WHEN: before ending a session and progress was made. Save the session goal, discoveries, accomplished work, and next steps."},
+	{Name: "sv_mem_session_summary", Description: "USE WHEN: before ending a session and progress was made. Save the session goal, discoveries, accomplished work, and next steps.", Extended: true},
 	{Name: "sv_mem_context", Description: "USE WHEN: after a compaction or context reset to resume work. Recover the last completed session's goal, summary, and associated memories."},
-	{Name: "sv_mem_compact", Description: "Consolidate historical topic-key revisions and duplicates into clean summaries. Call periodically or after many upserts to keep search fast."},
+	{Name: "sv_mem_compact", Description: "Consolidate historical topic-key revisions and duplicates into clean summaries. Call periodically or after many upserts to keep search fast.", Extended: true},
 	{Name: "sv_mem_search", Description: "TRIGGER: ALWAYS use this BEFORE proposing solutions or answering questions to check past decisions. Search project memories with FTS5 BM25 ranking and category/path filters."},
 	{Name: "sv_mem_get", Description: "Retrieve the full content of a specific memory by ID."},
-	{Name: "sv_mem_timeline", Description: "Get chronological context around a specific memory observation."},
-	{Name: "sv_mem_judge", Description: "Create a relation between memories (supersedes, conflicts_with, relates_to)."},
+	{Name: "sv_mem_timeline", Description: "Get chronological context around a specific memory observation.", Extended: true},
+	{Name: "sv_mem_judge", Description: "Create a relation between memories (supersedes, conflicts_with, relates_to).", Extended: true},
 	{Name: "sv_mem_compare", Description: "Compare two memories side by side in a Markdown table.", Hidden: true},
-	{Name: "sv_mem_review", Description: "USE WHEN: periodic maintenance or memory health seems degraded. List stale, duplicate, or consolidation-candidate memories, or mark a memory as reviewed (action='mark_reviewed')."},
-	{Name: "sv_mem_stats", Description: "Get aggregate memory statistics per category, session counts, and the current active project (ID, name, path)."},
+	{Name: "sv_mem_review", Description: "USE WHEN: periodic maintenance or memory health seems degraded. List stale, duplicate, or consolidation-candidate memories, or mark a memory as reviewed (action='mark_reviewed').", Extended: true},
+	{Name: "sv_mem_stats", Description: "Get aggregate memory statistics per category, session counts, and the current active project (ID, name, path).", Extended: true},
 	{Name: "sv_mem_diagnose", Description: "Run read-only health checks (database, FTS5, project, graph integrity) and return a report.", Hidden: true},
-	{Name: "sv_mem_delete", Description: "Soft-delete (default) or hard-delete a memory."},
-	{Name: "sv_mem_pin", Description: "Pin (default) or unpin (action='unpin') a local memory so key decisions stay visible in session context."},
-	{Name: "sv_mem_capture_passive", Description: "USE WHEN: logging a lightweight observation without a full save decision (e.g. 'modified file X', 'test Y failed'). Logs context automatically; category is set to 'journal'."},
-	{Name: "sv_mem_capture_prompt", Description: "Capture the user's prompt as a local observation attached to a session, so future sessions can recover the user's intent after compaction (recoverable via sv_mem_context)."},
-	{Name: "sv_mem_fetch_reference", Description: "Fetch and extract clean text from an external URL (e.g. GitHub issues, API docs). Use this to read external context, then summarize and save it via sv_mem_save or sv_propose_spec."},
+	{Name: "sv_mem_delete", Description: "Soft-delete (default) or hard-delete a memory.", Extended: true},
+	{Name: "sv_mem_pin", Description: "Pin (default) or unpin (action='unpin') a local memory so key decisions stay visible in session context.", Extended: true},
+	{Name: "sv_mem_capture_passive", Description: "USE WHEN: logging a lightweight observation without a full save decision (e.g. 'modified file X', 'test Y failed'). Logs context automatically; category is set to 'journal'.", Extended: true},
+	{Name: "sv_mem_capture_prompt", Description: "Capture the user's prompt as a local observation attached to a session, so future sessions can recover the user's intent after compaction (recoverable via sv_mem_context).", Extended: true},
+	{Name: "sv_mem_fetch_reference", Description: "Fetch and extract clean text from an external URL (e.g. GitHub issues, API docs). Use this to read external context, then summarize and save it via sv_mem_save or sv_propose_spec.", Extended: true},
 	{Name: "sv_mem_merge_projects", Description: "Merge all memories, sessions, relations, and graph data from one project into another, then delete the source project (admin).", Hidden: true},
 	{Name: "sv_graph_explore", Description: "TRIGGER: ALWAYS use this BEFORE reading/grepping files. Unified explore for code understanding in one call: pass one or more comma-separated symbols/paths to get each symbol's structural role, surgical source snippet, the shortest call path between them, blast radius, and linked memories (decisions/standards/bugfixes). Replaces chaining sv_graph_query + sv_graph_path + sv_graph_explain manually."},
-	{Name: "sv_mem_conflicts", Description: "List, scan, or ignore potential memory conflicts."},
+	{Name: "sv_mem_conflicts", Description: "List, scan, or ignore potential memory conflicts.", Extended: true},
 	{Name: "sv_propose_spec", Description: "TRIGGER: ALWAYS use this BEFORE writing code that changes behavior/architecture. Create a spec change (proposal) with its lifecycle state and run a pre-flight check against the project's rules and invariants."},
 	{Name: "sv_update_spec", Description: "USE WHEN: implementing code for a spec change and marking tasks complete. Update task progress checkboxes, refine technical design, proposal body, goal, or delta requirements."},
 	{Name: "sv_validate_decision", Description: "USE WHEN: after implementing a spec change and before committing. Re-check a change's proposal against rules and invariants (PASS/WARN/BLOCK); opt-in semantic re-ranking."},
 	{Name: "sv_commit_spec", Description: "USE WHEN: a spec change is implemented and validated (PASS). Promote into a durable decision/standard memory, wire rationale_for edges, and stamp it applied."},
 	{Name: "sv_spec_list", Description: "USE WHEN: starting work on a task to check what proposals are pending. List active spec changes with status, title, task progress, and capability. Mirrors `openspec list`."},
-	{Name: "sv_spec_get", Description: "USE WHEN: after sv_spec_list to inspect a specific change before implementing. Return a full change record: proposal, goal, design, tasks, and rendered delta requirements. Mirrors `openspec show`."},
-	{Name: "sv_graph_query", Description: "Query the dependency graph for a module, file, or package (returns Mermaid)."},
-	{Name: "sv_graph_path", Description: "Find the shortest dependency path between two nodes."},
+	{Name: "sv_spec_get", Description: "USE WHEN: after sv_spec_list to inspect a specific change before implementing. Return a full change record: proposal, goal, design, tasks, and rendered delta requirements. Mirrors `openspec show`.", Extended: true},
+	{Name: "sv_graph_query", Description: "Query the dependency graph for a module, file, or package (returns Mermaid).", Extended: true},
+	{Name: "sv_graph_path", Description: "Find the shortest dependency path between two nodes.", Extended: true},
 	{Name: "sv_graph_sync", Description: "Incrementally re-scan the codebase and rebuild the dependency graph. Call after adding major files or restructuring packages.", Hidden: true},
-	{Name: "sv_graph_explain", Description: "Explain a node's role, community, centrality, neighbors, and suggested questions. Use before refactoring or deleting a file."},
-	{Name: "sv_graph_god_nodes", Description: "List the most-connected hub nodes in the dependency graph."},
+	{Name: "sv_graph_explain", Description: "Explain a node's role, community, centrality, neighbors, and suggested questions. Use before refactoring or deleting a file.", Extended: true},
+	{Name: "sv_graph_god_nodes", Description: "List the most-connected hub nodes in the dependency graph.", Extended: true},
 	{Name: "sv_graph_surprising_connections", Description: "Find unexpected cross-community connections in the codebase.", Hidden: true},
 	{Name: "sv_graph_report", Description: "Generate GRAPH_REPORT.md with god nodes, top communities, surprising cross-community bridges, and suggested questions.", Hidden: true},
 	{Name: "sv_graph_viz", Description: "Generate an interactive HTML visualization of the dependency graph.", Hidden: true},
 	{Name: "sv_graph_merge", Description: "Merge two project graphs into one (union-merge by node ID).", Hidden: true},
 	{Name: "sv_graph_search", Description: "USE WHEN: the exact symbol or file name is unknown and you need to discover matching nodes. Discover graph nodes matching a text pattern: returns every matching node id/label/path with type, path, degree, fan-in/fan-out, and community."},
-	{Name: "sv_graph_communities", Description: "List the top communities in the dependency graph with auto-labels and sizes, or (with 'community_id') detail a specific community's member nodes with their degree/fan-in/fan-out. MCP parity for the 'sv-memory graph communities' CLI."},
+	{Name: "sv_graph_communities", Description: "List the top communities in the dependency graph with auto-labels and sizes, or (with 'community_id') detail a specific community's member nodes with their degree/fan-in/fan-out. MCP parity for the 'sv-memory graph communities' CLI.", Extended: true},
 	{Name: "sv_graph_diff", Description: "Compare structural code elements (symbols, calls, imports, blast radius impact) between a Git base reference and the working tree. Use to review architectural impact before committing or opening a PR."},
+}
+
+var toolMetaByName = func() map[string]Tool {
+	m := make(map[string]Tool, len(AllTools))
+	for _, t := range AllTools {
+		m[t.Name] = t
+	}
+	return m
+}()
+
+func (s *Server) activeToolProfile() string {
+	if fullToolsEnabled() {
+		return config.ToolProfileFull
+	}
+	if s.cfg == nil {
+		return config.ToolProfileCore
+	}
+	return config.NormalizeToolProfile(s.cfg.Settings.ToolProfile)
+}
+
+func (s *Server) shouldRegisterTool(name string) bool {
+	profile := s.activeToolProfile()
+	if profile == config.ToolProfileFull {
+		return true
+	}
+	meta, ok := toolMetaByName[name]
+	if !ok {
+		return true
+	}
+	if meta.Hidden {
+		return false
+	}
+	if meta.Extended {
+		return profile == config.ToolProfileStandard
+	}
+	return true
+}
+
+func (s *Server) addTool(ms *server.MCPServer, tool mcp.Tool, handler server.ToolHandlerFunc) {
+	if !s.shouldRegisterTool(tool.Name) {
+		return
+	}
+	ms.AddTool(tool, handler)
 }
 
 // Server holds the long-lived state shared by every MCP tool handler: the
@@ -91,7 +138,7 @@ func registerCoreMemoryTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("topic_key", mcp.Description("Optional stable topic key for upsert semantics. When omitted for non-journal categories, a stable key is auto-generated. Format: 'category/kebab-case-description'.")),
 		mcp.WithString("session_id", mcp.Description("Optional session ID to associate this memory with an active session (auto-detected if omitted).")),
 	)
-	ms.AddTool(saveTool, s.handleSave)
+	s.addTool(ms, saveTool, s.handleSave)
 
 	// 1b. Tool: sv_mem_update
 	updateTool := mcp.NewTool("sv_mem_update",
@@ -105,7 +152,7 @@ func registerCoreMemoryTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("errors_faced", mcp.Description("Optional: errors faced or roadblocks (empty string clears it)")),
 		mcp.WithString("next_steps", mcp.Description("Optional: next actions or pending tasks (empty string clears it)")),
 	)
-	ms.AddTool(updateTool, s.handleUpdate)
+	s.addTool(ms, updateTool, s.handleUpdate)
 
 	// 2. Tool: sv_mem_suggest_topic_key
 	suggestTool := mcp.NewTool("sv_mem_suggest_topic_key",
@@ -113,7 +160,7 @@ func registerCoreMemoryTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("category", mcp.Required(), mcp.Description("Category of memory: 'bugfix' | 'architecture' | 'standard' | 'decision' | 'journal' | 'postmortem' | 'discussion' | 'idea' | 'qa'")),
 		mcp.WithString("what", mcp.Required(), mcp.Description("The title or description of the memory")),
 	)
-	ms.AddTool(suggestTool, s.handleSuggestTopicKey)
+	s.addTool(ms, suggestTool, s.handleSuggestTopicKey)
 
 }
 
@@ -128,7 +175,7 @@ func registerSessionTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("semantic_agent", mcp.Description("Optional agent CLI for semantic recall. Defaults to $SV_MEMORY_SEMANTIC_AGENT, then 'claude'.")),
 		mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response (default from config 'max_response_tokens'). Response is truncated with a notice when exceeded.")),
 	)
-	ms.AddTool(sessionStartTool, s.handleSessionStart)
+	s.addTool(ms, sessionStartTool, s.handleSessionStart)
 
 	// 4. Tool: sv_mem_session_end
 	sessionEndTool := mcp.NewTool("sv_mem_session_end",
@@ -141,7 +188,7 @@ func registerSessionTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("next_steps", mcp.Description("Optional next steps or pending tasks")),
 		mcp.WithString("files", mcp.Description("Optional relevant files modified or created")),
 	)
-	ms.AddTool(sessionEndTool, s.handleSessionEnd)
+	s.addTool(ms, sessionEndTool, s.handleSessionEnd)
 
 	// 5. Tool: sv_mem_session_summary
 	sessionSummaryTool := mcp.NewTool("sv_mem_session_summary",
@@ -153,7 +200,7 @@ func registerSessionTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("next_steps", mcp.Description("Next steps or pending items")),
 		mcp.WithString("files", mcp.Description("Relevant files modified or created")),
 	)
-	ms.AddTool(sessionSummaryTool, s.handleSessionSummary)
+	s.addTool(ms, sessionSummaryTool, s.handleSessionSummary)
 
 	// 6. Tool: sv_mem_context
 	contextTool := mcp.NewTool("sv_mem_context",
@@ -161,7 +208,7 @@ func registerSessionTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("limit", mcp.Description("Optional limit of memories to include (default '10')")),
 		mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response (default from config 'max_response_tokens'). Response is truncated with a notice when exceeded.")),
 	)
-	ms.AddTool(contextTool, s.handleContext)
+	s.addTool(ms, contextTool, s.handleContext)
 
 }
 
@@ -176,7 +223,7 @@ func registerSearchAndReviewTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("threshold", mcp.Description("Optional integer threshold of fragmented topic keys to trigger auto-compaction (default '3')")),
 		mcp.WithString("check_only", mcp.Description("Optional 'true' to perform a read-only fragmentation health check without modifying storage")),
 	)
-	ms.AddTool(compactTool, s.handleCompact)
+	s.addTool(ms, compactTool, s.handleCompact)
 
 	// 8. Tool: sv_mem_search
 	searchTool := mcp.NewTool("sv_mem_search",
@@ -191,7 +238,7 @@ func registerSearchAndReviewTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("offset", mcp.Description("Optional offset for pagination (default is '0')")),
 		mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response (default from config 'max_response_tokens'). Response is truncated with a notice when exceeded.")),
 	)
-	ms.AddTool(searchTool, s.handleSearch)
+	s.addTool(ms, searchTool, s.handleSearch)
 
 	// 9. Tool: sv_mem_get
 	getTool := mcp.NewTool("sv_mem_get",
@@ -200,7 +247,7 @@ func registerSearchAndReviewTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("max_chars", mcp.Description("Optional max characters per text field (default '1000', '0' = unlimited)")),
 		mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response (default from config 'max_response_tokens'). Response is truncated with a notice when exceeded.")),
 	)
-	ms.AddTool(getTool, s.handleGet)
+	s.addTool(ms, getTool, s.handleGet)
 
 	// 10. Tool: sv_mem_timeline
 	timelineTool := mcp.NewTool("sv_mem_timeline",
@@ -210,7 +257,7 @@ func registerSearchAndReviewTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("after", mcp.Description("Number of memories to show after (default '5')")),
 		mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response (default from config 'max_response_tokens'). Response is truncated with a notice when exceeded.")),
 	)
-	ms.AddTool(timelineTool, s.handleTimeline)
+	s.addTool(ms, timelineTool, s.handleTimeline)
 
 	// 11. Tool: sv_mem_judge
 	judgeTool := mcp.NewTool("sv_mem_judge",
@@ -221,17 +268,15 @@ func registerSearchAndReviewTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("reason", mcp.Description("Optional explanation for the judgment")),
 		mcp.WithString("judged_by", mcp.Description("Optional identifier of who judged (default: 'agent')")),
 	)
-	ms.AddTool(judgeTool, s.handleJudge)
+	s.addTool(ms, judgeTool, s.handleJudge)
 
 	// 12. Tool: sv_mem_compare (non-core: opt-in via SV_MEMORY_FULL_TOOLS)
-	if fullToolsEnabled() {
-		compareTool := mcp.NewTool("sv_mem_compare",
-			mcp.WithDescription("Compare two memories side by side in a Markdown table. Use to quickly spot contradictions or similarities before judging."),
-			mcp.WithString("id1", mcp.Required(), mcp.Description("The ID of the first memory")),
-			mcp.WithString("id2", mcp.Required(), mcp.Description("The ID of the second memory")),
-		)
-		ms.AddTool(compareTool, s.handleCompare)
-	}
+	compareTool := mcp.NewTool("sv_mem_compare",
+		mcp.WithDescription("Compare two memories side by side in a Markdown table. Use to quickly spot contradictions or similarities before judging."),
+		mcp.WithString("id1", mcp.Required(), mcp.Description("The ID of the first memory")),
+		mcp.WithString("id2", mcp.Required(), mcp.Description("The ID of the second memory")),
+	)
+	s.addTool(ms, compareTool, s.handleCompare)
 
 	// 13. Tool: sv_mem_review
 	reviewTool := mcp.NewTool("sv_mem_review",
@@ -243,24 +288,21 @@ func registerSearchAndReviewTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("category", mcp.Description("For action='prune_stale': optional comma-separated categories to prune instead of the default transient set (journal,qa,discussion,idea)")),
 		mcp.WithString("apply", mcp.Description("For action='prune_stale': 'true' to actually soft-delete; default 'false' (dry run — only lists what would be pruned)")),
 	)
-	ms.AddTool(reviewTool, s.handleReview)
+	s.addTool(ms, reviewTool, s.handleReview)
 
 	// 14. Tool: sv_mem_stats (includes current project info)
 	statsTool := mcp.NewTool("sv_mem_stats",
 		mcp.WithDescription("Get aggregate memory statistics for the current project: total memories, per-category breakdown, session counts, recent activity, relation count, and the active project (ID, name, path)."),
 		mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response (default from config 'max_response_tokens'). Response is truncated with a notice when exceeded.")),
 	)
-	ms.AddTool(statsTool, s.handleStats)
+	s.addTool(ms, statsTool, s.handleStats)
 
 	// 15. Tool: sv_mem_diagnose (non-core: opt-in via SV_MEMORY_FULL_TOOLS)
-	if fullToolsEnabled() {
-		diagnoseTool := mcp.NewTool("sv_mem_diagnose",
-			mcp.WithDescription("Run read-only health checks on the active project: database file, schema tables, FTS5 triggers, project registration, write permissions, chunk directory, and structural graph integrity (dangling edges, orphan nodes, self-loops, missing files)."),
-			mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response (default from config 'max_response_tokens'). Response is truncated with a notice when exceeded.")),
-		)
-		ms.AddTool(diagnoseTool, s.handleDiagnose)
-	}
-
+	diagnoseTool := mcp.NewTool("sv_mem_diagnose",
+		mcp.WithDescription("Run read-only health checks on the active project: database file, schema tables, FTS5 triggers, project registration, write permissions, chunk directory, and structural graph integrity (dangling edges, orphan nodes, self-loops, missing files)."),
+		mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response (default from config 'max_response_tokens'). Response is truncated with a notice when exceeded.")),
+	)
+	s.addTool(ms, diagnoseTool, s.handleDiagnose)
 }
 
 // registerLifecycleTools registers delete, pin, capture, and project-merge tools.
@@ -272,7 +314,7 @@ func registerLifecycleTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("id", mcp.Required(), mcp.Description("The memory ID to delete")),
 		mcp.WithString("hard", mcp.Description("Set to 'true' for permanent hard delete (default: 'false' = soft delete)")),
 	)
-	ms.AddTool(deleteTool, s.handleDelete)
+	s.addTool(ms, deleteTool, s.handleDelete)
 
 	// 17. Tool: sv_mem_pin (pin/unpin consolidated via action)
 	pinTool := mcp.NewTool("sv_mem_pin",
@@ -280,7 +322,7 @@ func registerLifecycleTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("id", mcp.Required(), mcp.Description("The memory ID to pin or unpin")),
 		mcp.WithString("action", mcp.Description("Action to perform: 'pin' (default) or 'unpin'")),
 	)
-	ms.AddTool(pinTool, s.handlePin)
+	s.addTool(ms, pinTool, s.handlePin)
 
 	// 18. Tool: sv_mem_capture_passive
 	captureTool := mcp.NewTool("sv_mem_capture_passive",
@@ -288,7 +330,7 @@ func registerLifecycleTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("what", mcp.Required(), mcp.Description("Brief description of what happened")),
 		mcp.WithString("why", mcp.Required(), mcp.Description("Context or reason for the observation")),
 	)
-	ms.AddTool(captureTool, s.handleCapturePassive)
+	s.addTool(ms, captureTool, s.handleCapturePassive)
 
 	// 18b. Tool: sv_mem_capture_prompt (Engram mem_save_prompt parity)
 	capturePromptTool := mcp.NewTool("sv_mem_capture_prompt",
@@ -296,17 +338,15 @@ func registerLifecycleTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("content", mcp.Required(), mcp.Description("The user's prompt text")),
 		mcp.WithString("session_id", mcp.Description("Session ID to associate the prompt with (defaults to the active session)")),
 	)
-	ms.AddTool(capturePromptTool, s.handleCapturePrompt)
+	s.addTool(ms, capturePromptTool, s.handleCapturePrompt)
 
 	// 18c. Tool: sv_mem_merge_projects (Engram mem_merge_projects parity, admin; non-core)
-	if fullToolsEnabled() {
-		mergeProjectsTool := mcp.NewTool("sv_mem_merge_projects",
-			mcp.WithDescription("Merge multiple project name variants into a single canonical project (admin). Moves all memories, sessions, relations, and graph data from 'from' into 'to', then deletes the source project. Mirrors `sv-memory projects consolidate <from> <to>`."),
-			mcp.WithString("from", mcp.Required(), mcp.Description("Source project ID to move data from and then delete")),
-			mcp.WithString("to", mcp.Required(), mcp.Description("Target project ID receiving the data")),
-		)
-		ms.AddTool(mergeProjectsTool, s.handleMergeProjects)
-	}
+	mergeProjectsTool := mcp.NewTool("sv_mem_merge_projects",
+		mcp.WithDescription("Merge multiple project name variants into a single canonical project (admin). Moves all memories, sessions, relations, and graph data from 'from' into 'to', then deletes the source project. Mirrors `sv-memory projects consolidate <from> <to>`."),
+		mcp.WithString("from", mcp.Required(), mcp.Description("Source project ID to move data from and then delete")),
+		mcp.WithString("to", mcp.Required(), mcp.Description("Target project ID receiving the data")),
+	)
+	s.addTool(ms, mergeProjectsTool, s.handleMergeProjects)
 
 }
 
@@ -320,7 +360,7 @@ func registerSpecTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("include_changes", mcp.Description("When 'true', also list active spec changes (proposals) whose where_path matches the primary path. Default 'false'.")),
 		mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response (default from config 'max_response_tokens'). Response is truncated with a notice when exceeded.")),
 	)
-	ms.AddTool(graphExploreTool, s.handleContextPack)
+	s.addTool(ms, graphExploreTool, s.handleContextPack)
 
 	// 18c. Tool: sv_propose_spec
 	proposeSpecTool := mcp.NewTool("sv_propose_spec",
@@ -336,7 +376,7 @@ func registerSpecTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("tasks", mcp.Description("Optional implementation checklist")),
 		mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response (default from config 'max_response_tokens'). Response is truncated with a notice when exceeded.")),
 	)
-	ms.AddTool(proposeSpecTool, s.handleProposeSpec)
+	s.addTool(ms, proposeSpecTool, s.handleProposeSpec)
 
 	// 18c2. Tool: sv_update_spec
 	updateSpecTool := mcp.NewTool("sv_update_spec",
@@ -352,7 +392,7 @@ func registerSpecTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("title", mcp.Description("Optional updated title")),
 		mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response (default from config 'max_response_tokens'). Response is truncated with a notice when exceeded.")),
 	)
-	ms.AddTool(updateSpecTool, s.handleUpdateSpec)
+	s.addTool(ms, updateSpecTool, s.handleUpdateSpec)
 
 	// 18d. Tool: sv_validate_decision
 	validateDecisionTool := mcp.NewTool("sv_validate_decision",
@@ -362,7 +402,7 @@ func registerSpecTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("semantic_agent", mcp.Description("Optional agent CLI for semantic validation. Defaults to $SV_MEMORY_SEMANTIC_AGENT, then 'claude'.")),
 		mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response (default from config 'max_response_tokens'). Response is truncated with a notice when exceeded.")),
 	)
-	ms.AddTool(validateDecisionTool, s.handleValidateDecision)
+	s.addTool(ms, validateDecisionTool, s.handleValidateDecision)
 
 	// 18e. Tool: sv_commit_spec
 	commitSpecTool := mcp.NewTool("sv_commit_spec",
@@ -372,21 +412,21 @@ func registerSpecTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("force", mcp.Description("Set 'true' to override a pre-flight BLOCK (pinned invariant) and commit anyway. Default 'false'.")),
 		mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response (default from config 'max_response_tokens'). Response is truncated with a notice when exceeded.")),
 	)
-	ms.AddTool(commitSpecTool, s.handleCommitSpec)
+	s.addTool(ms, commitSpecTool, s.handleCommitSpec)
 
 	// 18f. Tool: sv_spec_list
 	specListTool := mcp.NewTool("sv_spec_list",
 		mcp.WithDescription("USE WHEN: starting work on a task to check what proposals are pending. List active spec changes with status, title, task progress, and capability. Mirrors `openspec list`."),
 		mcp.WithString("status", mcp.Description("Optional lifecycle status filter (draft, proposed, validated, applied). Omit to list all active changes.")),
 	)
-	ms.AddTool(specListTool, s.handleSpecList)
+	s.addTool(ms, specListTool, s.handleSpecList)
 
 	// 18f2. Tool: sv_spec_get
 	specGetTool := mcp.NewTool("sv_spec_get",
 		mcp.WithDescription("USE WHEN: after sv_spec_list to inspect a specific change before implementing. Return a full change record: proposal, goal, design, tasks (with checkbox progress), and rendered delta requirements. Mirrors `openspec show`."),
 		mcp.WithString("change_id", mcp.Required(), mcp.Description("The change ID or slug to retrieve")),
 	)
-	ms.AddTool(specGetTool, s.handleSpecGet)
+	s.addTool(ms, specGetTool, s.handleSpecGet)
 
 }
 
@@ -403,7 +443,7 @@ func registerGraphQueryTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("mermaid", mcp.Description("Render the edges as a Mermaid diagram instead of the compact textual edge list (default 'false')")),
 		mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response. Response is truncated with a notice when exceeded. Default '0' (unlimited).")),
 	)
-	ms.AddTool(graphQueryTool, s.handleGraphQuery)
+	s.addTool(ms, graphQueryTool, s.handleGraphQuery)
 
 	// 20. Tool: sv_graph_path
 	graphPathTool := mcp.NewTool("sv_graph_path",
@@ -412,15 +452,13 @@ func registerGraphQueryTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("target", mcp.Required(), mcp.Description("The target node ID to reach")),
 		mcp.WithString("max_hops", mcp.Description("Maximum hop distance (default '10')")),
 	)
-	ms.AddTool(graphPathTool, s.handleGraphPath)
+	s.addTool(ms, graphPathTool, s.handleGraphPath)
 
 	// 21. Tool: sv_graph_sync (Hidden by default, automated by explore)
-	if fullToolsEnabled() {
-		graphSyncTool := mcp.NewTool("sv_graph_sync",
-			mcp.WithDescription("Incrementally re-scan the codebase and rebuild the dependency graph. Call after adding major new files, creating new packages, or modifying package structures and imports. Communities and centrality are computed lazily on demand."),
-		)
-		ms.AddTool(graphSyncTool, s.handleGraphSync)
-	}
+	graphSyncTool := mcp.NewTool("sv_graph_sync",
+		mcp.WithDescription("Incrementally re-scan the codebase and rebuild the dependency graph. Call after adding major new files, creating new packages, or modifying package structures and imports. Communities and centrality are computed lazily on demand."),
+	)
+	s.addTool(ms, graphSyncTool, s.handleGraphSync)
 
 	// 22. Tool: sv_mem_conflicts
 	conflictsTool := mcp.NewTool("sv_mem_conflicts",
@@ -436,7 +474,7 @@ func registerGraphQueryTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("max_semantic", mcp.Description("For semantic scan: maximum number of candidate pairs to judge (default: all)")),
 		mcp.WithString("concurrency", mcp.Description("For semantic scan: number of parallel agent judgments (default: '3')")),
 	)
-	ms.AddTool(conflictsTool, s.handleConflicts)
+	s.addTool(ms, conflictsTool, s.handleConflicts)
 
 }
 
@@ -448,58 +486,50 @@ func registerGraphAnalysisTools(ms *server.MCPServer, s *Server) {
 		mcp.WithDescription("Explain a node's structural role, community, centrality metrics, neighbors, and suggested questions. Use before refactoring, deleting, or restructuring a file/module to understand its impact — richer than sv_graph_query for a single node."),
 		mcp.WithString("node", mcp.Required(), mcp.Description("The node ID (file path, package, class, or function name) to explain")),
 	)
-	ms.AddTool(graphExplainTool, s.handleGraphExplain)
+	s.addTool(ms, graphExplainTool, s.handleGraphExplain)
 
 	// 24. Tool: sv_graph_god_nodes
 	godNodesTool := mcp.NewTool("sv_graph_god_nodes",
 		mcp.WithDescription("List the most-connected nodes (God Nodes) in the project dependency graph. These are the concepts everything flows through — useful for architectural orientation."),
 		mcp.WithString("top_n", mcp.Description("Number of top god nodes to return (default '10')")),
 	)
-	ms.AddTool(godNodesTool, s.handleGodNodes)
+	s.addTool(ms, godNodesTool, s.handleGodNodes)
 
 	// 25. Tool: sv_graph_surprising_connections (non-core: opt-in via SV_MEMORY_FULL_TOOLS)
-	if fullToolsEnabled() {
-		surprisingTool := mcp.NewTool("sv_graph_surprising_connections",
-			mcp.WithDescription("Find surprising/interesting cross-community connections (bridges between different parts of the codebase)"),
-			mcp.WithString("limit", mcp.Description("Maximum number of connections to return (default '10')")),
-		)
-		ms.AddTool(surprisingTool, s.handleSurprisingConnections)
-	}
+	surprisingTool := mcp.NewTool("sv_graph_surprising_connections",
+		mcp.WithDescription("Find surprising/interesting cross-community connections (bridges between different parts of the codebase)"),
+		mcp.WithString("limit", mcp.Description("Maximum number of connections to return (default '10')")),
+	)
+	s.addTool(ms, surprisingTool, s.handleSurprisingConnections)
 
 	// 26. Tool: sv_graph_report (non-core: opt-in via SV_MEMORY_FULL_TOOLS)
-	if fullToolsEnabled() {
-		reportTool := mcp.NewTool("sv_graph_report",
-			mcp.WithDescription("Generate a GRAPH_REPORT.md overview (god nodes, top communities, surprising cross-community bridges, suggested questions), returning the path, byte size, and a bounded summary digest"),
-			mcp.WithDeferLoading(true),
-			mcp.WithString("output", mcp.Description("Output markdown file path (default GRAPH_REPORT.md)")),
-			mcp.WithString("god_nodes", mcp.Description("Number of top god nodes (default 10)")),
-			mcp.WithString("communities", mcp.Description("Number of top communities (default 10)")),
-			mcp.WithString("connections", mcp.Description("Number of surprising connections (default 10)")),
-		)
-		ms.AddTool(reportTool, s.handleGraphReport)
-	}
+	reportTool := mcp.NewTool("sv_graph_report",
+		mcp.WithDescription("Generate a GRAPH_REPORT.md overview (god nodes, top communities, surprising cross-community bridges, suggested questions), returning the path, byte size, and a bounded summary digest"),
+		mcp.WithDeferLoading(true),
+		mcp.WithString("output", mcp.Description("Output markdown file path (default GRAPH_REPORT.md)")),
+		mcp.WithString("god_nodes", mcp.Description("Number of top god nodes (default 10)")),
+		mcp.WithString("communities", mcp.Description("Number of top communities (default 10)")),
+		mcp.WithString("connections", mcp.Description("Number of surprising connections (default 10)")),
+	)
+	s.addTool(ms, reportTool, s.handleGraphReport)
 
 	// 27. Tool: sv_graph_viz (non-core: opt-in via SV_MEMORY_FULL_TOOLS)
-	if fullToolsEnabled() {
-		vizTool := mcp.NewTool("sv_graph_viz",
-			mcp.WithDescription("Generate an interactive HTML visualization (graph.html) of the project dependency graph"),
-			mcp.WithDeferLoading(true),
-			mcp.WithString("output", mcp.Description("Output HTML file path (default 'graph.html')")),
-		)
-		ms.AddTool(vizTool, s.handleGraphViz)
-	}
+	vizTool := mcp.NewTool("sv_graph_viz",
+		mcp.WithDescription("Generate an interactive HTML visualization (graph.html) of the project dependency graph"),
+		mcp.WithDeferLoading(true),
+		mcp.WithString("output", mcp.Description("Output HTML file path (default 'graph.html')")),
+	)
+	s.addTool(ms, vizTool, s.handleGraphViz)
 
 	// 28. Tool: sv_graph_merge (non-core: opt-in via SV_MEMORY_FULL_TOOLS)
-	if fullToolsEnabled() {
-		mergeTool := mcp.NewTool("sv_graph_merge",
-			mcp.WithDescription("Merge two project graphs into one (union-merge by node ID)"),
-			mcp.WithDeferLoading(true),
-			mcp.WithString("project_a", mcp.Required(), mcp.Description("First project ID")),
-			mcp.WithString("project_b", mcp.Required(), mcp.Description("Second project ID")),
-			mcp.WithString("output", mcp.Description("Output JSON file path")),
-		)
-		ms.AddTool(mergeTool, s.handleGraphMerge)
-	}
+	mergeTool := mcp.NewTool("sv_graph_merge",
+		mcp.WithDescription("Merge two project graphs into one (union-merge by node ID)"),
+		mcp.WithDeferLoading(true),
+		mcp.WithString("project_a", mcp.Required(), mcp.Description("First project ID")),
+		mcp.WithString("project_b", mcp.Required(), mcp.Description("Second project ID")),
+		mcp.WithString("output", mcp.Description("Output JSON file path")),
+	)
+	s.addTool(ms, mergeTool, s.handleGraphMerge)
 
 	// 29. Tool: sv_graph_search
 	graphSearchTool := mcp.NewTool("sv_graph_search",
@@ -508,7 +538,7 @@ func registerGraphAnalysisTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("limit", mcp.Description("Maximum number of results (default '10', max 50)")),
 		mcp.WithString("node_type", mcp.Description("Optional node type filter (file, function, class, package, etc.)")),
 	)
-	ms.AddTool(graphSearchTool, s.handleGraphSearch)
+	s.addTool(ms, graphSearchTool, s.handleGraphSearch)
 
 	// 30. Tool: sv_graph_communities
 	graphCommunitiesTool := mcp.NewTool("sv_graph_communities",
@@ -516,7 +546,7 @@ func registerGraphAnalysisTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("top_n", mcp.Description("Number of top communities to list (default '10', max 50)")),
 		mcp.WithString("community_id", mcp.Description("Optional community id to detail its member nodes (type, degree, fan-in/fan-out)")),
 	)
-	ms.AddTool(graphCommunitiesTool, s.handleGraphCommunities)
+	s.addTool(ms, graphCommunitiesTool, s.handleGraphCommunities)
 
 	// 31. Tool: sv_graph_diff
 	graphDiffTool := mcp.NewTool("sv_graph_diff",
@@ -526,7 +556,7 @@ func registerGraphAnalysisTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("blast_radius", mcp.Description("Optional 'true' (default) to include blast radius impact analysis for affected files")),
 		mcp.WithString("token_budget", mcp.Description("Optional max tokens for the response (default from config 'max_response_tokens'). Response is truncated with a notice when exceeded.")),
 	)
-	ms.AddTool(graphDiffTool, s.handleGraphDiff)
+	s.addTool(ms, graphDiffTool, s.handleGraphDiff)
 
 }
 
@@ -540,5 +570,5 @@ func registerReferenceTools(ms *server.MCPServer, s *Server) {
 			mcp.Description("The HTTP/HTTPS URL to fetch"),
 		),
 	)
-	ms.AddTool(fetchRefTool, s.handleFetchReference)
+	s.addTool(ms, fetchRefTool, s.handleFetchReference)
 }

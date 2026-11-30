@@ -13,6 +13,8 @@ import (
 	"time"
 
 	mcpgo "github.com/mark3labs/mcp-go/mcp"
+
+	"github.com/svtech-code/sv-memory/internal/config"
 )
 
 // packageSource concatenates the non-test Go sources of the current package so
@@ -128,21 +130,41 @@ func TestAllToolsMatchesRegisteredTools(t *testing.T) {
 }
 
 // TestDefaultServerExposesOnlyCoreTools guards the token-economy tool surface:
-// the default server (no SV_MEMORY_FULL_TOOLS) must register every Core tool
-// and skip the non-core maintenance/admin tools, keeping the per-request tool
-// surface advertised to agents small.
+// the default server (core profile, no SV_MEMORY_FULL_TOOLS) must register only
+// the 15 essential Core tools, while standard registers non-hidden tools.
 func TestDefaultServerExposesOnlyCoreTools(t *testing.T) {
 	tempDir, pool, cfg := setupTestEnv(t)
 	defer cleanupTestEnv(tempDir, pool)
 
+	cfg.Settings.ToolProfile = config.ToolProfileCore
 	srv := NewServer(pool, cfg)
+	coreCount := 0
 	for _, tool := range AllTools {
 		got := srv.GetTool(tool.Name) != nil
+		isCore := !tool.Hidden && !tool.Extended
+		if isCore {
+			coreCount++
+		}
+		if isCore && !got {
+			t.Errorf("core tool %s not registered on core server", tool.Name)
+		}
+		if !isCore && got {
+			t.Errorf("non-core tool %s should not be registered on core server", tool.Name)
+		}
+	}
+	if coreCount != 15 {
+		t.Errorf("expected 15 core tools, got %d", coreCount)
+	}
+
+	cfg.Settings.ToolProfile = config.ToolProfileStandard
+	stdSrv := NewServer(pool, cfg)
+	for _, tool := range AllTools {
+		got := stdSrv.GetTool(tool.Name) != nil
 		if !tool.Hidden && !got {
-			t.Errorf("core tool %s not registered on default server", tool.Name)
+			t.Errorf("standard tool %s not registered on standard server", tool.Name)
 		}
 		if tool.Hidden && got {
-			t.Errorf("hidden tool %s should not be registered on default server (set SV_MEMORY_FULL_TOOLS to enable)", tool.Name)
+			t.Errorf("hidden tool %s should not be registered on standard server", tool.Name)
 		}
 	}
 }

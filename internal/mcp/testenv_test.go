@@ -33,6 +33,7 @@ func setupTestEnv(t *testing.T) (string, *db.Pool, *config.Config) {
 	// the digest set AutoBootMode explicitly.
 	settings := config.DefaultSettings()
 	settings.AutoBootMode = config.AutoBootModeBanner
+	settings.ToolProfile = config.ToolProfileStandard
 	cfg := &config.Config{
 		DBPath:    dbPath,
 		ProjectID: "mcp-test-proj-id",
