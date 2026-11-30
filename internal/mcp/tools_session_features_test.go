@@ -480,3 +480,48 @@ func TestLazySessionAdoptionAppliesGoalAndDirectory(t *testing.T) {
 		t.Fatalf("expected exactly 1 active session, got %d", activeCount)
 	}
 }
+
+func TestLazyAutoBootInjectsConventionsOnOrphanedActiveSession(t *testing.T) {
+	tempDir, pool, cfg := setupTestEnv(t)
+	defer cleanupTestEnv(tempDir, pool)
+
+	mem, err := memory.SaveMemory(pool.Writer, &memory.Memory{
+		ProjectID: cfg.ProjectID,
+		Category:  "standard",
+		What:      "Orphaned session convention",
+		Why:       "Must surface on fresh MCP restart",
+		Learned:   "Always obey pinned standards.",
+	})
+	if err != nil {
+		t.Fatalf("SaveMemory: %v", err)
+	}
+	if err = memory.PinMemory(pool.Writer, cfg.ProjectID, mem.ID); err != nil {
+		t.Fatalf("PinMemory: %v", err)
+	}
+
+	orphan, err := memory.StartSession(pool.Writer, cfg.ProjectID, "old conv", tempDir)
+	if err != nil {
+		t.Fatalf("StartSession: %v", err)
+	}
+	if _, err = pool.Writer.Exec("UPDATE sessions SET started_at = datetime('now', '-10 minutes') WHERE id = ?", orphan.ID); err != nil {
+		t.Fatalf("backdate session: %v", err)
+	}
+
+	srv := NewServer(pool, cfg)
+	res := callToolThroughServer(t, srv, "sv_mem_search", map[string]any{"query": "Orphaned"})
+	out := textContent(res.Content[0])
+	if !strings.Contains(out, "[sv-memory Auto-Boot]") || !strings.Contains(out, "Orphaned session convention") {
+		t.Fatalf("expected Auto-Boot conventions digest on orphaned active session, got:\n%s", out)
+	}
+}
+
+func TestServerInstructionsWithinBudget(t *testing.T) {
+	if len(serverInstructions) > 480 {
+		t.Fatalf("serverInstructions too long (%d chars, want <= 480)", len(serverInstructions))
+	}
+	for _, kw := range []string{"sv_mem_session_start", "sv_mem_search", "sv_graph_explore", "sv_mem_save", "sv_propose_spec", "sv_*"} {
+		if !strings.Contains(serverInstructions, kw) {
+			t.Errorf("serverInstructions missing %q", kw)
+		}
+	}
+}

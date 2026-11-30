@@ -11,8 +11,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/svtech-code/sv-memory/internal/config"
+	"github.com/svtech-code/sv-memory/internal/db"
 	"github.com/svtech-code/sv-memory/internal/hook"
 	"github.com/svtech-code/sv-memory/internal/mcp"
+	"github.com/svtech-code/sv-memory/internal/memory"
 	"github.com/svtech-code/sv-memory/internal/perm"
 	"github.com/svtech-code/sv-memory/internal/protocol"
 )
@@ -161,11 +163,17 @@ func setupOpenCode(cwd string, mode hook.Mode) error {
 		fmt.Printf("✅ opencode MCP: %s\n", msg)
 	}
 
-	// Skill + native TS plugin + protocol injection.
+	// Skill + protocol injection + conventions projection.
 	eng := hook.New(cwd, mode)
 	results := eng.Install([]hook.Platform{hook.PlatformOpenCode})
 	if err := reportHookResults("opencode", results); err != nil {
 		return err
+	}
+	if cfg, cfgErr := config.LoadConfig(cwd); cfgErr == nil {
+		if database, dbErr := db.InitDB(cfg.DBPath); dbErr == nil {
+			_ = memory.SyncConventionsProjection(database, cfg.ProjectID, cwd)
+			_ = database.Close()
+		}
 	}
 
 	fmt.Println("✅ opencode setup complete. Restart OpenCode to activate.")

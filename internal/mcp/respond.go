@@ -148,11 +148,18 @@ func (s *Server) ensureSessionAutoBoot(toolName string) string {
 		_, _ = memory.CloseStaleSessions(s.pool.Writer, s.cfg.ProjectID, time.Duration(staleHours)*time.Hour)
 	}
 
-	// A pre-existing active session was almost certainly started by a platform
-	// hook (Claude Code / Antigravity) that already injected the bundle into the
-	// turn, so do not repeat it here.
+	// A pre-existing active session started within the last 5 minutes was
+	// almost certainly created by a platform hook (Claude Code / Antigravity)
+	// that already injected the bundle into the current turn. Older active
+	// sessions are orphaned from a prior conversation without SessionEnd, so a
+	// fresh MCP process still injects the configured conventions digest.
 	if active, err := memory.GetActiveSession(s.pool.Reader, s.cfg.ProjectID); err == nil && active != nil {
-		return ""
+		if time.Since(active.StartedAt) < 5*time.Minute {
+			return ""
+		}
+		s.lazySessionID = active.ID
+		_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
+		return s.autoBootInjection(active)
 	}
 
 	session, err := memory.StartSession(s.pool.Writer, s.cfg.ProjectID, "", s.cfg.ProjPath)
@@ -160,6 +167,7 @@ func (s *Server) ensureSessionAutoBoot(toolName string) string {
 		return ""
 	}
 	s.lazySessionID = session.ID
+	_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
 	return s.autoBootInjection(session)
 }
 

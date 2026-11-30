@@ -78,6 +78,9 @@ func (s *Server) handleSave(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 	// Schedule a debounced Git sync (500ms coalescing window).
 	// The actual write happens asynchronously; errors go to stderr.
 	// SQLite write has already succeeded at this point.
+	if saved.Category == "standard" {
+		_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
+	}
 	s.scheduleSync()
 
 	// Build contextual response based on what SaveMemory did
@@ -194,6 +197,7 @@ func (s *Server) handleUpdate(ctx context.Context, req mcp.CallToolRequest) (*mc
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to update memory: %v", err)), nil
 	}
+	_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
 	s.scheduleSync()
 
 	return mcp.NewToolResultText(fmt.Sprintf("Memory %s updated (revision %d). Changes will be synced to the Git workspace. Use sv_mem_get(id=\"%s\") to verify the new content.", updated.ID, updated.RevisionCount, updated.ID)), nil
@@ -250,12 +254,14 @@ func (s *Server) handlePin(ctx context.Context, req mcp.CallToolRequest) (*mcp.C
 		if err := memory.UnpinMemory(s.pool.Writer, s.cfg.ProjectID, id); err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("failed to unpin memory: %v", err)), nil
 		}
+		_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
 		s.scheduleSync()
 		return mcp.NewToolResultText(fmt.Sprintf("Memory %s unpinned.", id)), nil
 	case "pin":
 		if err := memory.PinMemory(s.pool.Writer, s.cfg.ProjectID, id); err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("failed to pin memory: %v", err)), nil
 		}
+		_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
 		s.scheduleSync()
 		return mcp.NewToolResultText(fmt.Sprintf("Memory %s pinned. It will surface first in sv_mem_context.", id)), nil
 	default:
@@ -274,6 +280,7 @@ func (s *Server) handleDelete(ctx context.Context, req mcp.CallToolRequest) (*mc
 	if err := memory.DeleteMemory(s.pool.Writer, s.cfg.ProjectID, id, hard); err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to delete memory: %v", err)), nil
 	}
+	_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
 	s.scheduleSync()
 
 	mode := "soft"

@@ -420,6 +420,7 @@ func configureOpenCode(configPath string, execPath string) error {
 	}
 
 	data["mcp"] = mcp
+	ensureOpenCodeInstruction(data, ".sv-memory/conventions.md")
 
 	newData, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
@@ -427,6 +428,19 @@ func configureOpenCode(configPath string, execPath string) error {
 	}
 
 	return os.WriteFile(configPath, newData, 0644)
+}
+
+func ensureOpenCodeInstruction(data map[string]interface{}, entry string) {
+	var list []interface{}
+	if existing, ok := data["instructions"].([]interface{}); ok {
+		list = existing
+	}
+	for _, item := range list {
+		if s, ok := item.(string); ok && s == entry {
+			return
+		}
+	}
+	data["instructions"] = append(list, entry)
 }
 
 // ShowBanner prints the SV Tech styled ASCII logo and version details.
