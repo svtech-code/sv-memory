@@ -154,9 +154,13 @@ func registerHookCommands() {
 	hooksUninstallCmd.Flags().Bool("context-injection", false, "Also disable silent context injection (remove the marker)")
 	hooksUninstallCmd.Flags().String("platform", "", "Target platform (claude-code, codex, antigravity, opencode, git). Default: all")
 
+	hooksAgyPreToolCmd.Flags().Bool("strict", false, "Enable strict graph-first redirect on first source read")
+
 	hooksCmd.AddCommand(hooksInstallCmd)
 	hooksCmd.AddCommand(hooksUninstallCmd)
 	hooksCmd.AddCommand(hooksStatusCmd)
+	hooksCmd.AddCommand(hooksAgyPreInvocationCmd)
+	hooksCmd.AddCommand(hooksAgyPreToolCmd)
 	rootCmd.AddCommand(hooksCmd)
 }
 

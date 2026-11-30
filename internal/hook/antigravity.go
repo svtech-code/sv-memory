@@ -95,7 +95,7 @@ func (e *HookEngine) writeAntigravityHooksJSON(created *[]string) error {
 			"enabled": true,
 			"PreToolUse": []map[string]interface{}{
 				{
-					"matcher": "view_file|grep_search|list_dir",
+					"matcher": "read_file|view_file|grep_search|list_dir",
 					"hooks": []map[string]interface{}{
 						{
 							"type":    "command",

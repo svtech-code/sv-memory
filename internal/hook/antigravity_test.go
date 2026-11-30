@@ -16,29 +16,17 @@ func TestHookScriptContentAntigravity(t *testing.T) {
 
 func TestHookScriptContentAntigravityStrict(t *testing.T) {
 	content := mustHookScript(t, PlatformAntigravity, ModeStrict)
-	if !strings.Contains(content, "FLAG_FILE") {
-		t.Error("antigravity strict script should have FLAG_FILE per-conversation tracking")
-	}
-	if !strings.Contains(content, `"decision":"deny"`) {
-		t.Error("antigravity strict script should emit a JSON deny decision")
+	if !strings.Contains(content, "agy-pretool --strict") {
+		t.Error("antigravity strict script should delegate to sv-memory hooks agy-pretool --strict")
 	}
 	if !strings.Contains(content, `"decision":"allow"`) {
-		t.Error("antigravity strict script should emit a JSON allow decision")
+		t.Error("antigravity strict script should fail open with allow")
 	}
 	if strings.Contains(content, "exit 2") {
 		t.Error("antigravity strict script must not use the Claude Code exit 2 contract")
 	}
-	if !strings.Contains(content, "SV_MEMORY_STRICT_DISABLE") {
-		t.Error("antigravity strict script should support the SV_MEMORY_STRICT_DISABLE opt-out")
-	}
-	if !strings.Contains(content, ".sv-memory") {
-		t.Error("antigravity strict script should fail open when .sv-memory is absent")
-	}
-	if !strings.Contains(content, "workspacePaths") {
-		t.Error("antigravity strict script should resolve the workspace from workspacePaths")
-	}
-	if !strings.Contains(content, "conversationId") {
-		t.Error("antigravity strict script should scope the redirect per conversation")
+	if strings.Contains(content, "python3") {
+		t.Error("antigravity strict script must not depend on python3")
 	}
 }
 
@@ -47,29 +35,17 @@ func TestAntigravityPreInvocationScriptContent(t *testing.T) {
 	if content == "" {
 		t.Fatal("antigravity preinvocation script template is missing")
 	}
-	if !strings.Contains(content, "injectSteps") || !strings.Contains(content, "ephemeralMessage") {
-		t.Error("preinvocation script should emit injectSteps with an ephemeralMessage")
-	}
-	if !strings.Contains(content, "workspacePaths") {
-		t.Error("preinvocation script should read workspacePaths from the payload")
-	}
-	if !strings.Contains(content, "invocationNum") {
-		t.Error("preinvocation script should read invocationNum from the payload")
-	}
-	if !strings.Contains(content, "session start") {
-		t.Error("preinvocation script should auto-start the session on first invocation")
-	}
-	if !strings.Contains(content, "sv_mem_session_start") {
-		t.Error("preinvocation script should tell the model the session is auto-managed")
-	}
-	if !strings.Contains(content, "specs list") {
-		t.Error("preinvocation script should check for active spec changes on later invocations")
+	if !strings.Contains(content, "agy-preinvocation") {
+		t.Error("preinvocation script should delegate to sv-memory hooks agy-preinvocation")
 	}
 	if !strings.Contains(content, "echo '{}'") {
 		t.Error("preinvocation script should fail open with an empty JSON object")
 	}
 	if strings.Contains(content, "exit 2") {
 		t.Error("preinvocation script must never block (no exit 2)")
+	}
+	if strings.Contains(content, "python3") {
+		t.Error("preinvocation script must not depend on python3")
 	}
 }
 
@@ -114,6 +90,9 @@ func TestInstallAntigravity(t *testing.T) {
 	}
 	if !strings.Contains(string(rawHooks), "sv-memory-preinvocation.sh") {
 		t.Error("hooks.json PreInvocation should point at the preinvocation script")
+	}
+	if !strings.Contains(string(rawHooks), "read_file|view_file|grep_search|list_dir") {
+		t.Error("hooks.json PreToolUse matcher should include read_file for agy CLI")
 	}
 
 	skillPath := filepath.Join(tempDir, ".agents", "skills", "sv-memory", "SKILL.md")
