@@ -137,6 +137,7 @@ func registerCoreMemoryTools(ms *server.MCPServer, s *Server) {
 		mcp.WithString("next_steps", mcp.Description("Next actions or pending tasks to continue work")),
 		mcp.WithString("topic_key", mcp.Description("Optional stable topic key for upsert semantics. When omitted for non-journal categories, a stable key is auto-generated. Format: 'category/kebab-case-description'.")),
 		mcp.WithString("session_id", mcp.Description("Optional session ID to associate this memory with an active session (auto-detected if omitted).")),
+		mcp.WithString("pinned", mcp.Description("Set to 'true' to pin this memory so it always surfaces in Auto-Boot conventions (default 'false').")),
 	)
 	s.addTool(ms, saveTool, s.handleSave)
 

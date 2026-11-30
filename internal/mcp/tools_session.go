@@ -47,6 +47,7 @@ func (s *Server) handleSessionStart(ctx context.Context, req mcp.CallToolRequest
 	// first counted injection of the new session (sv_mem_stats reports it).
 	s.ResetSessionTokens()
 	s.markSessionBooted()
+	_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Session started (ID: %s). Use sv_mem_save with session_id=\"%s\" to associate memories, then sv_mem_session_end to close.\n\n", session.ID, session.ID)

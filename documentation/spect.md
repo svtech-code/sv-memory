@@ -78,7 +78,63 @@ Developed under the **SVTech** ecosystem as a free, open-source tool for the dev
 - Calculates a deterministic 16-char hex `project_id` (SHA256 of the Git root path).
 - Registers the project entry into the central SQLite database.
 - Checks for `AGENTS.md` or `.cursorrules`:
-  - If any exist: Injects or updates the `<!-- SV-MEMORY:START -->` … `<!-- SV-MEMORY:END -->` block with the canonical protocol template (see §8, Agent Protocol Template).
+  - If any exist: Injects or updates the `<!-- SV-MEMORY:START -->
+# SV-Memory Protocol Rules
+
+## TL;DR — the non-negotiable workflow (any model, any client)
+
+1. **Start:** call 'sv_mem_session_start' first and read its Auto-Boot bundle as authoritative context.
+2. **Before any code:** call 'sv_graph_explore' (one call) then 'sv_mem_search'; only then read raw files.
+3. **Obey:** the bundle's **Pinned memories** and **Standards & Conventions** are binding project rules — never ask the user to restate them.
+4. **Before changing behavior/architecture:** run the Spec Cycle ('sv_spec_list' → 'sv_propose_spec' → 'sv_update_spec' → 'sv_validate_decision' → 'sv_commit_spec').
+5. **After a decision, bugfix, or convention:** call 'sv_mem_save' immediately.
+6. **Finish:** call 'sv_mem_session_end' with a summary.
+
+Tool names may be prefixed by your client — match by the 'sv_*' suffix (e.g. 'sv_graph_explore' → 'sv-memory_sv_graph_explore').
+
+<CRITICAL_INSTRUCTIONS>
+- **Tool-name resolution:** Match prefixed MCP tool names by their 'sv_*' suffix (e.g. 'sv-memory_sv_graph_explore' on OpenCode, 'mcp__sv-memory__sv_graph_explore' on Claude Code).
+- **Authoritative conventions:** Auto-Boot **Pinned memories** and **Standards & Conventions** are authoritative project rules — apply them before writing code and MUST NOT ask the user to restate a convention.
+- YOU MUST ALWAYS call 'sv_mem_session_start' FIRST at session start (skip ONLY if a Claude Code or Antigravity hook already injected the bundle).
+- YOU MUST NEVER use native grep/find/cat/read_file on indexed code — ALWAYS call 'sv_graph_explore' or 'sv_graph_search' first.
+- YOU MUST ALWAYS call 'sv_mem_save' after design decisions, complex bugfixes, or conventions, and ALWAYS run 'sv_mem_search' before answering or proposing solutions.
+- YOU MUST ALWAYS run the Spec-Driven Decision Cycle ('sv_propose_spec') BEFORE changing behavior or architecture.
+</CRITICAL_INSTRUCTIONS>
+
+## Session & Memory Workflow
+
+- **Hook-managed on Claude Code / Antigravity:** hooks auto-start the session and inject the bundle; on OpenCode, Cursor, Codex, and Pi call 'sv_mem_session_start' yourself (and 'sv_mem_context' after compaction).
+- **Progressive Disclosure:** 'sv_mem_search' (compact list) → 'sv_mem_timeline' (context) → 'sv_mem_get(id=...)' (full details). Call 'sv_mem_save' with kebab-case 'topic_key' (auto-derived for 'decision'/'standard'/'architecture'/'bugfix'); pin user workflow rules as 'standard/user-workflow-...' with 'sv_mem_pin', and track deferred ideas as 'idea' (prefix 'RESUELTO:' when done).
+- **Any mode:** sv-memory tools only write to '.sv-memory/' and work in plan, build, or review mode.
+
+## Graph — use it instead of grep/read on synced code:
+
+- **Explore first (read-equivalent):** Call 'sv_graph_explore' BEFORE reading or grepping synced code — its surgical snippets treat it as already read and include call paths, blast radius, and linked memories. Use 'sv_graph_search' when symbol names are unknown, and 'sv_graph_diff(base_ref="HEAD")' before asking the user to commit.
+- **Auto-sync:** 'sv_graph_explore' auto-refreshes the graph incrementally; never call 'sv_graph_sync' manually.
+
+### Anti-patterns (don't):
+
+- **Don't re-verify graph results with grep.**
+- **Don't grep or read first** — ONE 'sv_graph_explore' replaces raw reads on indexed code.
+- **Don't hand-reconstruct a flow** — pass comma-separated symbols to 'sv_graph_explore'.
+
+## Spec-Driven Decision Cycle (MANDATORY before behavior/architecture changes):
+
+Config/docs-only changes are exempt.
+1. 'sv_spec_list()' — check pending changes.
+2. 'sv_graph_explore(path="<file>", include_changes="true")' → 'sv_propose_spec(slug, title, what, where_path, requirements, tasks, capability_path)' (pre-flight PASS/WARN/BLOCK).
+3. 'sv_spec_get(change_id="<slug>")' → implement → 'sv_update_spec(change_id, tasks)'.
+4. 'sv_validate_decision(change_id)' → 5. 'sv_commit_spec(change_id)'.
+- Lifecycle: 'draft' → 'proposed' → 'validated' → 'applied' (→ 'archived') | 'rejected'.
+- **Spec Flow:** sv_spec_list, sv_spec_get, sv_propose_spec, sv_update_spec, sv_validate_decision, sv_commit_spec.
+- **Spec Mirror (CLI):** 'sv-memory specs export | import <slug> | list | archive | capabilities' syncs '.sv-memory/specs/' and 'openspec/'.
+
+## Tools & Repository Rules
+
+- **Core tools (default tool_profile=core):** sv_mem_session_start, sv_mem_session_end, sv_mem_context, sv_mem_search, sv_mem_get, sv_mem_save, sv_mem_update, sv_graph_explore, sv_graph_search, sv_graph_diff, sv_spec_list, sv_propose_spec, sv_update_spec, sv_validate_decision, sv_commit_spec.
+- **Extended / Full (tool_profile=standard|full or SV_MEMORY_FULL_TOOLS=1):** sv_graph_query, sv_graph_path, sv_graph_explain, sv_graph_god_nodes, sv_graph_communities, sv_spec_get, sv_mem_stats, sv_mem_timeline, sv_mem_pin, sv_mem_delete, sv_mem_review, sv_mem_compact, sv_mem_conflicts, sv_mem_judge, sv_mem_diagnose, sv_mem_compare, sv_mem_merge_projects, sv_graph_report, sv_graph_viz, sv_graph_merge, sv_graph_surprising_connections.
+- **Commits:** Always propose Conventional Commits in English; NEVER run 'git add', 'git commit', or 'git push' autonomously.
+<!-- SV-MEMORY:END -->` block with the canonical protocol template (see §8, Agent Protocol Template).
   - If none exist: Creates `AGENTS.md` with the same template.
 - Scans the project directory and performs an initial build of the knowledge graph.
 - Syncs memories from `.sv-memory/chunks/` (team-shared context).
@@ -123,7 +179,7 @@ Developed under the **SVTech** ecosystem as a free, open-source tool for the dev
 - **Sub-commands** for reading/writing configuration (YAML, global `~/.sv-memory/config.yaml` or local `.sv-memory/config.yaml`):
   - `sv-memory configure get <key>`: prints a single configuration value.
   - `sv-memory configure set <key> <value> [--local]`: writes a value globally (default) or project-locally.
-  - `sv-memory configure list`: prints all active configuration values (`default_db_path`, `git_sync_enabled`, `conflict_threshold`, `default_review_limit`, `auto_compaction_enabled`, `compaction_interval_minutes`, `max_response_tokens`, `max_field_chars`, `search_expand_chars`, `timeline_why_chars`, `bundle_why_chars`, `context_pack_max_memories`, `graph_boost`, `prune_stale_days`, `autoboot_mode`).
+  - `sv-memory configure list`: prints all active configuration values (`default_db_path`, `git_sync_enabled`, `conflict_threshold`, `default_review_limit`, `auto_compaction_enabled`, `compaction_interval_minutes`, `max_response_tokens`, `max_field_chars`, `search_expand_chars`, `timeline_why_chars`, `bundle_why_chars`, `context_pack_max_memories`, `graph_boost`, `prune_stale_days`, `autoboot_mode`, `tool_profile`).
 
 #### 10. `sv-memory permissions`
 

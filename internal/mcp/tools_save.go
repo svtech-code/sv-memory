@@ -38,6 +38,8 @@ func (s *Server) handleSave(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 		topicKey = memory.SuggestTopicKey(category, what)
 	}
 	sessionID := req.GetString("session_id", "")
+	pinnedStr := req.GetString("pinned", "")
+	pinned := pinnedStr == "true" || pinnedStr == "1"
 
 	// Auto-associate with active session if no explicit session_id provided
 	if sessionID == "" {
@@ -66,6 +68,7 @@ func (s *Server) handleSave(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 		NextSteps:   nextSteps,
 		TopicKey:    topicKey,
 		SessionID:   sessionID,
+		Pinned:      pinned,
 	}
 
 	startSave := time.Now()
@@ -78,8 +81,7 @@ func (s *Server) handleSave(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 	// Schedule a debounced Git sync (500ms coalescing window).
 	// The actual write happens asynchronously; errors go to stderr.
 	// SQLite write has already succeeded at this point.
-	if saved.Category == "standard" {
-		s.invalidateConventionsDigest()
+	if saved.Category == "standard" || saved.Pinned {
 		s.invalidateConventionsDigest()
 		_ = memory.SyncConventionsProjection(s.pool.Reader, s.cfg.ProjectID, s.cfg.ProjPath)
 	}

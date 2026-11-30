@@ -56,12 +56,14 @@ func BenchmarkToolResponseTokens(b *testing.B) {
 	}
 	defer pool.Close()
 
+	settings := config.DefaultSettings()
+	settings.ToolProfile = config.ToolProfileStandard
 	cfg := &config.Config{
 		DBPath:    dbPath,
 		ProjectID: "bench-resp-proj",
 		ProjName:  "Bench Response",
 		ProjPath:  tempDir,
-		Settings:  config.DefaultSettings(),
+		Settings:  settings,
 	}
 	if err := db.RegisterProject(pool.Writer, cfg.ProjectID, cfg.ProjName, cfg.ProjPath); err != nil {
 		b.Fatalf("failed to register project: %v", err)

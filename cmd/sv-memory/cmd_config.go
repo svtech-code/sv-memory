@@ -128,7 +128,7 @@ var configListCmd = &cobra.Command{
 			"compaction_interval_minutes", "max_response_tokens",
 			"max_field_chars", "search_expand_chars", "timeline_why_chars", "bundle_why_chars",
 			"context_pack_max_memories", "graph_boost", "prune_stale_days",
-			"autoboot_mode",
+			"autoboot_mode", "tool_profile",
 		}
 		for _, key := range keys {
 			val, _ := config.Get(key)
