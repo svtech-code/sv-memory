@@ -9,13 +9,13 @@ conflictos) y dónde mirar al extender el proyecto. Complementa la especificaci�
 
 | Paquete | Responsabilidad | Puntos de entrada clave |
 | :--- | :--- | :--- |
-| `cmd/sv-memory/` | CLI Cobra: registro del comando raíz, `init`, `mcp`, `setup`, `configure`, `hooks`, `permissions`, `graph`, `conflicts`, `projects` | `main.go`, `cmd_init.go`, `cmd_setup.go` |
+| `cmd/sv-memory/` | CLI Cobra: registro del comando raíz, `init`, `mcp`, `setup`, `configure`, `hooks`, `permissions`, `graph`, `conflicts`, `projects` | `main.go`, `cmd_init.go`, `cmd_setup.go`, `cmd_hooks_agy.go` |
 | `internal/config/` | Rutas, config YAML viper, asistente `configure` + escritores de config MCP (cursor/pi/codex/claude/opencode/antigravity) | `config.go`, `configure.go` |
 | `internal/db/` | Apertura/ajuste de SQLite, migraciones, pool WAL lector/escritor | `db.go`, `pool.go`, `migrations.go` |
 | `internal/graph/` | Escáner, construcción del grafo de dependencias (incremental + completo), BFS, comunidades Leiden, betweenness, god nodes, aristas AST de llamadas | `graph.go`, `incremental.go`, `relations.go` (+ `relations_calls.go`, `relations_markdown.go`), `routing.go`, `communities.go`, `leiden.go`, `memory.go` |
 | `internal/graph/extractor/` | Extractor tree-sitter (símbolos, imports, refs AST de llamadas), fallbacks regex por lenguaje | `extractor.go`, `tree_sitter.go`, `lang_*.go`, `regex_*.go`, `patterns.go` |
-| `internal/mcp/` | Servidor MCP stdio + 42 handlers de herramientas | `mcp_server.go` (núcleo + ciclo de vida), `mcp_tools_list.go` (`Tool`/`AllTools` + `register*Tools`), `tools_graph*.go`, `tools_spec*.go`, `tools_search.go`, `server_sync.go`, `respond.go` |
-| `internal/memory/` | Memory CRUD, sesiones, dedup, conflictos, compactación, sync git, context pack, stats | `memory.go`, `save.go`, `memory_session.go`, `conflicts.go`, `contextpack.go` (+ `contextpack_explore.go`, `contextpack_render.go`), `sync.go`, `prompts.go` |
+| `internal/mcp/` | Servidor MCP stdio + 42 handlers de herramientas (filtrados por `tool_profile`: `core` 15 / `standard` 34 / `full` 42) | `mcp_server.go` (núcleo + ciclo de vida), `mcp_tools_list.go` (`Tool`/`AllTools` + `register*Tools`), `tools_graph*.go`, `tools_spec*.go`, `tools_search.go`, `server_sync.go`, `respond.go` |
+| `internal/memory/` | Memory CRUD, sesiones, dedup, conflictos, compactación, sync git, context pack, stats, proyección de convenciones | `memory.go`, `save.go`, `memory_session.go`, `conventions_projection.go`, `conflicts.go`, `contextpack.go` (+ `contextpack_explore.go`, `contextpack_render.go`), `sync.go`, `prompts.go` |
 | `internal/hook/` | Scripts/skills de hooks PreToolUse + ciclo de vida (Claude Code, OpenCode, Antigravity, Codex) | `hook.go` (núcleo), `claude_code.go`, `antigravity.go`, `platforms.go`, `templates.go`, `scripts/` |
 | `internal/protocol/` | Inyección de protocolo en AGENTS.md / `.cursorrules` | `protocol.go` |
 | `internal/perm/` | Gestión de allow-lists de herramientas MCP (Antigravity, Claude Code) | `perm.go` |
@@ -138,9 +138,11 @@ Tras la compactación:
 **Fallback lazy:** un middleware de herramientas a nivel de servidor
 (`autoBootMiddleware` en `internal/mcp/respond.go`) inicia una sesión en la
 primera llamada a una herramienta que no sea de sesión cuando no hay ninguna
-activa, antepone un banner único `[sv-memory Auto-Boot]` y permite que un
-`sv_mem_session_start` posterior adopte esa fila (persistiendo su
-goal/directory explícitos). Las herramientas del ciclo de vida nunca lo
+activa (o adopta una sesión activa huérfana de > 5 minutos), antepone
+`[sv-memory Auto-Boot]` según `autoboot_mode` (`conventions` [default]:
+`ConventionsDigest` cacheado; `banner`: aviso; `full`: bundle completo) y
+permite que un `sv_mem_session_start` posterior adopte esa fila (persistiendo
+su goal/directory explícitos). Las herramientas del ciclo de vida nunca lo
 disparan.
 
 ## Flujo 5 — Detección de conflictos y juicio

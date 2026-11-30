@@ -127,12 +127,17 @@ buscables:
 - **Skill:** `SKILL.md` se instala en `.opencode/skills/sv-memory/` para que el agente cargue
   el flujo sv-memory con la herramienta `skill`. Contiene el flujo completo: ciclo de sesión,
   exploración graph-first, spec cycle, topic keys, tabla de cuándo guardar, y mantenimiento.
-- **Instrucciones MCP (nativas):** OpenCode (V1 y V2) inyecta automáticamente el campo
-  `instructions` del servidor MCP en el system prompt. Esto lleva el protocolo memory-first /
-  graph-first / save-after-decision / spec-cycle y el recordatorio de "empezar con
-  `sv_mem_session_start`" — sin plugin. No se instala ningún plugin TypeScript.
+- **Instrucciones MCP y convenciones Turn-0 (nativas):** OpenCode (V1 y V2) inyecta
+  automáticamente el campo compacto `instructions` del servidor MCP (≤ 480 caracteres) en el
+  system prompt. Además, `sv-memory setup opencode` proyecta las memorias fijadas y los
+  estándares principales en `.sv-memory/conventions.md` y lo registra en `opencode.json`
+  (`instructions`) para cargar las convenciones en el Turno 0. No se instala ningún plugin TypeScript.
 - **Protocolo:** las reglas sv-memory se inyectan en `AGENTS.md`.
-- **Superficie de tools curada:** el servidor MCP registra **42 herramientas en total, 34 core por defecto**. Las 8 herramientas no-core (`sv_mem_diagnose`, `sv_mem_compare`, `sv_mem_merge_projects`, `sv_graph_sync`, `sv_graph_report`, `sv_graph_viz`, `sv_graph_merge`, `sv_graph_surprising_connections`) se omiten por defecto para mantener pequeña la lista de tools por request (economía de tokens); define `SV_MEMORY_FULL_TOOLS=1` en el entorno del servidor para habilitarlas.
+- **Superficie de tools curada (`tool_profile`):** el servidor MCP define **42 herramientas en
+  total** y usa por defecto `tool_profile: core` (**15 herramientas esenciales**) para reducir
+  el costo de tokens del esquema por turno. Configura `tool_profile` en `standard` (34 tools)
+  o `full` (42 tools), o define `SV_MEMORY_FULL_TOOLS=1` en el entorno del servidor para
+  habilitar todas.
 
 ### Cursor
 
@@ -147,16 +152,17 @@ buscables:
   para descubrimiento progresivo bajo demanda por el agente. Contiene el flujo completo
   (sesión, graph-first, spec cycle, topic keys, mantenimiento), idéntico al de OpenCode excepto
   la nota de sesión (Antigravity auto-inicia la sesión vía su hook `PreInvocation`).
-- **Hooks:** `.agents/hooks.json` + `.agents/hooks/sv-memory.sh` (PreToolUse) +
-  `.agents/hooks/sv-memory-preinvocation.sh` (PreInvocation). El hook `PreInvocation`
-  arranca la sesión de forma determinista e inyecta el Auto-Boot Context Bundle como
-  mensaje efímero en la primera invocación de una conversación, y luego inyecta un
-  recordatorio compacto adaptativo (spec changes activos) en invocaciones posteriores —
-  así cualquier modelo Gemini usa sv-memory sin un `sv_mem_session_start` manual. El modo
-  soft siempre permite la lectura y sugiere vía `AGENTS.md`; `--strict` bloquea la primera
-  lectura cruda de archivo de cada conversación con una decisión JSON `deny` + motivo
-  graph-first. El modo estricto es fail-open: nunca bloquea el agente cuando sv-memory
-  falta o `SV_MEMORY_STRICT_DISABLE=1` está definido.
+- **Hooks:** `.agents/hooks.json` invocando subcomandos CLI nativos en Go:
+  `sv-memory hooks agy-pretool` (PreToolUse, matcher `read_file|view_file|grep_search|list_dir`)
+  y `sv-memory hooks agy-preinvocation` (PreInvocation). El hook `PreInvocation` arranca la
+  sesión de forma determinista e inyecta el Auto-Boot Context Bundle (o `ConventionsDigest`
+  si ya existe una sesión activa previa) mediante `systemMessage` en la primera invocación de
+  una conversación, y luego inyecta un recordatorio compacto adaptativo (spec changes
+  activos) en invocaciones posteriores — así cualquier modelo Gemini usa sv-memory sin un
+  `sv_mem_session_start` manual. El modo soft siempre permite la lectura; `--strict`
+  bloquea la primera lectura cruda de archivo de cada conversación con una decisión JSON
+  `deny` + motivo graph-first. El modo estricto es fail-open: nunca bloquea el agente cuando
+  sv-memory falta o `SV_MEMORY_STRICT_DISABLE=1` está definido.
 - **Regla:** una regla corta always-on en `.agents/rules/sv-memory.md` (`trigger: always_on`)
   mantiene el protocolo graph-first/spec-first presente en modelos que diluyen el gran
   `AGENTS.md` inyectado.

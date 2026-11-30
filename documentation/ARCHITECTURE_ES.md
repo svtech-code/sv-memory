@@ -29,8 +29,8 @@ Las sesiones rastrean el trabajo de codificación a través de interacciones del
 | Agente | Inicio | Fin | Captura de prompts |
 | :--- | :--- | :--- | :--- |
 | Claude Code | Hook `SessionStart` (auto-start + inyecta bundle) | Hook `SessionEnd` (auto-close, idempotente) | Hook `UserPromptSubmit` |
-| OpenCode | `instructions` MCP + `AGENTS.md` + auto-boot lazy del servidor | Protocolo (`AGENTS.md`) | ❌ |
-| Antigravity CLI | Hook `PreInvocation` (auto-start + inyección de bundle) | Protocolo (`AGENTS.md`) | ❌ |
+| OpenCode | `instructions` MCP (≤ 480 chars) + `.sv-memory/conventions.md` + `AGENTS.md` + auto-boot lazy | Protocolo (`AGENTS.md`) | ❌ |
+| Antigravity CLI | Hook Go nativo `PreInvocation` (`agy-preinvocation`, auto-start + bundle/digest) | Protocolo (`AGENTS.md`) | ❌ |
 | Cursor | Protocolo (`AGENTS.md`) + auto-boot lazy del servidor | Protocolo (`AGENTS.md`) | ❌ |
 | Codex | `instructions` MCP + `AGENTS.md` + auto-boot lazy del servidor | Protocolo (`AGENTS.md`) | ❌ |
 | Pi | `AGENTS.md` (nativo) + auto-boot lazy del servidor | Protocolo (`AGENTS.md`) | ❌ |
@@ -49,14 +49,16 @@ primera llamada no-sesión (sv_mem_search, sv_graph_explore, sv_mem_save, ...)
 CloseStaleSessions(projectID, stale_session_hours)
     │
     ▼
-GetActiveSession() ── ¿existe? ──▶ reutilizarla, sin banner
+GetActiveSession() ── ¿existe?
+    │                    ├─ < 5 min (hook/sesión activa)   ──▶ reutilizarla, sin inyección
+    │                    └─ > 5 min (sesión huérfana)      ──▶ adoptar + inyectar según autoboot_mode
     │ ninguna
     ▼
 StartSession(projectID, goal="", directory=ruta del proyecto)
     │
     ▼
-anteponer un banner único "[sv-memory Auto-Boot]" a la respuesta
-    │  (invita al agente a llamar sv_mem_session_start para el bundle completo)
+anteponer "[sv-memory Auto-Boot]" según autoboot_mode
+    │  (conventions [default]: ConventionsDigest cacheado; banner: aviso; full: bundle completo)
     ▼
 más tarde sv_mem_session_start ──▶ consumeLazySession: adopta la misma fila,
                                     persiste goal/directory explícitos
@@ -64,15 +66,18 @@ más tarde sv_mem_session_start ──▶ consumeLazySession: adopta la misma fi
 
 Las herramientas del ciclo de vida (`sv_mem_session_start`,
 `sv_mem_session_end`, `sv_mem_session_summary`, `sv_mem_context`) nunca
-disparan auto-boot lazy. El banner aparece una sola vez por proceso del
-servidor; un `sv_mem_session_start` posterior adopta la fila creada
+disparan auto-boot lazy. La inyección ocurre como máximo una vez por proceso
+del servidor (`ConventionsDigest` cacheado en memoria e invalidado en escrituras
+`standard`/pinned); un `sv_mem_session_start` posterior adopta la fila creada
 lazymente en lugar de duplicarla. Los hooks siguen siendo el camino preferido
-porque inyectan el Auto-Boot Context Bundle completo antes del primer turno
-del modelo; el auto-boot lazy es la red de seguridad independiente del cliente.
+porque inyectan contexto antes del primer turno del modelo, mientras que el
+auto-boot lazy (junto con `.sv-memory/conventions.md` en OpenCode v2) asegura
+que las convenciones en Turno 0 lleguen a todos los clientes.
 
 **Archivos clave:** `internal/mcp/respond.go` (`autoBootMiddleware`,
-`ensureSessionAutoBoot`, `consumeLazySession`), `internal/mcp/mcp_server.go`
-(registro del middleware).
+`ensureSessionAutoBoot`, `consumeLazySession`, `getConventionsDigestCached`),
+`internal/mcp/mcp_server.go` (registro del middleware y pre-warm de `GlobalGraphCache`),
+`internal/memory/conventions_projection.go` (`SyncConventionsProjection`).
 
 ### Encadenamiento adaptativo entre herramientas
 
@@ -206,6 +211,9 @@ sv-memory minimiza el uso de tokens en cada capa:
 
 | Mecanismo | Ubicación | Efecto |
 | :--- | :--- | :--- |
+| `tool_profile` | Servidor MCP (`core` default) | Expone 15 tools esenciales en lugar de 42 (reduce esquema por turno) |
+| `serverInstructions` | MCP initialize | Guía compacta ≤ 480 chars (entra bajo el límite de 512 chars de clientes) |
+| `autoboot_mode` | `autoBootMiddleware` | `conventions` (default) inyecta `ConventionsDigest` cacheado en vez del bundle completo |
 | `token_budget` | Tools MCP | Trunca respuesta a N tokens |
 | `bundleWhyChars` | Auto-Boot bundle | Limita rationale por memoria (default 300) |
 | `truncateReason` | Judge/Compare | Limita razón de relación a 200 chars |

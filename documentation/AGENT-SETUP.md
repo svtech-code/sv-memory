@@ -121,12 +121,17 @@ sv-memory makes recorded conventions binding, not just searchable:
 - **Skill:** `SKILL.md` installed under `.opencode/skills/sv-memory/` so the agent can load
   the sv-memory workflow with the `skill` tool. Carries the full workflow: session lifecycle,
   graph-first exploration, spec cycle, topic keys, when-to-save table, and periodic maintenance.
-- **MCP instructions (native):** OpenCode (V1 and V2) injects the MCP server's `instructions`
-  field into the system prompt automatically. This carries the memory-first / graph-first /
-  save-after-decision / spec-cycle protocol plus the "start with `sv_mem_session_start`"
-  reminder — no plugin required. No TypeScript plugin is installed.
+- **MCP instructions & Turn-0 conventions (native):** OpenCode (V1 and V2) injects the
+  MCP server's compact `instructions` field (≤ 480 chars) into the system prompt
+  automatically. In addition, `sv-memory setup opencode` projects pinned memories and top
+  standards into `.sv-memory/conventions.md` and registers it in `opencode.json`
+  `instructions` so Turn-0 conventions are loaded before any tool call. No TypeScript plugin
+  is installed.
 - **Protocol:** sv-memory rules are injected into `AGENTS.md`.
-- **Curated tool surface:** the MCP server registers **42 tools total, 34 core by default**. The 8 non-core tools (`sv_mem_diagnose`, `sv_mem_compare`, `sv_mem_merge_projects`, `sv_graph_sync`, `sv_graph_report`, `sv_graph_viz`, `sv_graph_merge`, `sv_graph_surprising_connections`) are omitted by default to keep the per-request tool list small (token economy); set `SV_MEMORY_FULL_TOOLS=1` in the server environment to enable them.
+- **Curated tool surface (`tool_profile`):** the MCP server defines **42 tools total** and
+  defaults to `tool_profile: core` (**15 essential workflow tools**) to minimize per-turn
+  schema token overhead. Set `tool_profile` to `standard` (34 tools) or `full` (42 tools),
+  or set `SV_MEMORY_FULL_TOOLS=1` in the server environment to expose every tool.
 
 ### Cursor
 
@@ -141,15 +146,16 @@ sv-memory makes recorded conventions binding, not just searchable:
   frontmatter. Carries the full workflow (session, graph-first, spec cycle, topic keys,
   maintenance), identical to OpenCode except the session note (Antigravity auto-starts
   the session via its `PreInvocation` hook).
-- **Hooks:** `.agents/hooks.json` + `.agents/hooks/sv-memory.sh` (PreToolUse) +
-  `.agents/hooks/sv-memory-preinvocation.sh` (PreInvocation). The `PreInvocation` hook
-  deterministically starts the session and injects the Auto-Boot Context Bundle as an
-  ephemeral message on the first invocation of a conversation, then injects a compact
-  adaptive reminder (active spec changes) on later invocations — so any Gemini model
-  uses sv-memory without a manual `sv_mem_session_start`. Soft mode always allows the
-  read and nudges via `AGENTS.md`; `--strict` blocks the first raw file read of each
-  conversation with a JSON `deny` + graph-first reason. Strict is fail-open: it never
-  deadlocks when sv-memory is missing or `SV_MEMORY_STRICT_DISABLE=1` is set.
+- **Hooks:** `.agents/hooks.json` invoking native Go CLI subcommands:
+  `sv-memory hooks agy-pretool` (PreToolUse, matching `read_file|view_file|grep_search|list_dir`)
+  and `sv-memory hooks agy-preinvocation` (PreInvocation). The `PreInvocation` hook
+  deterministically starts the session and injects the Auto-Boot Context Bundle (or
+  `ConventionsDigest` if a prior session is still active) via `systemMessage` on the first
+  invocation of a conversation, then injects a compact adaptive reminder (active spec
+  changes) on later invocations — so any Gemini model uses sv-memory without a manual
+  `sv_mem_session_start`. Soft mode always allows the read; `--strict` blocks the first raw
+  file read of each conversation with a JSON `deny` + graph-first reason. Strict is
+  fail-open: it never deadlocks when sv-memory is missing or `SV_MEMORY_STRICT_DISABLE=1` is set.
 - **Rule:** a short always-on rule at `.agents/rules/sv-memory.md` (`trigger: always_on`)
   keeps the graph-first/spec-first protocol salient for models that dilute the large
   injected `AGENTS.md`.

@@ -29,11 +29,11 @@ Sessions track coding work across agent interactions. Every session starts `acti
 | Agent | Start | End | Prompt capture |
 | :--- | :--- | :--- | :--- |
 | Claude Code | Hook `SessionStart` (auto-start + bundle inject) | Hook `SessionEnd` (auto-close, idempotent) | Hook `UserPromptSubmit` |
-| OpenCode | MCP `instructions` + `AGENTS.md` + server lazy auto-boot | Protocol (`AGENTS.md`) | ❌ |
-| Antigravity CLI | Hook `PreInvocation` (auto-start + bundle inject) | Protocol (`AGENTS.md`) | ❌ |
+| OpenCode | MCP `instructions` (≤ 480 chars) + `.sv-memory/conventions.md` + `AGENTS.md` + server lazy auto-boot | Protocol (`AGENTS.md`) | ❌ |
+| Antigravity CLI | Native Go `PreInvocation` (`agy-preinvocation`, auto-start + bundle/digest) | Protocol (`AGENTS.md`) | ❌ |
 | Cursor | Protocol (`AGENTS.md`) + server lazy auto-boot | Protocol (`AGENTS.md`) | ❌ |
 | Codex | MCP `instructions` + `AGENTS.md` + server lazy auto-boot | Protocol (`AGENTS.md`) | ❌ |
-| Pi | `AGENTS.md` (nativo) + server lazy auto-boot | Protocol (`AGENTS.md`) | ❌ |
+| Pi | `AGENTS.md` (native) + server lazy auto-boot | Protocol (`AGENTS.md`) | ❌ |
 
 ### Lazy server-side auto-boot
 
@@ -48,14 +48,16 @@ first non-session tool call (sv_mem_search, sv_graph_explore, sv_mem_save, ...)
 CloseStaleSessions(projectID, stale_session_hours)
     │
     ▼
-GetActiveSession() ── exists? ──▶ reuse it, no banner
+GetActiveSession() ── exists?
+    │                    ├─ < 5 min old (active hook/session) ──▶ reuse it, no injection
+    │                    └─ > 5 min old (orphaned session)    ──▶ adopt + inject per autoboot_mode
     │ none
     ▼
 StartSession(projectID, goal="", directory=project path)
     │
     ▼
-prepend one-time "[sv-memory Auto-Boot]" banner to the tool response
-    │  (invites the agent to call sv_mem_session_start for the full bundle)
+prepend "[sv-memory Auto-Boot]" per autoboot_mode
+    │  (conventions [default]: cached ConventionsDigest; banner: notice; full: full bundle)
     ▼
 later sv_mem_session_start ──▶ consumeLazySession: adopt the same row,
                                persist explicit goal/directory
@@ -63,14 +65,17 @@ later sv_mem_session_start ──▶ consumeLazySession: adopt the same row,
 
 Session-lifecycle tools (`sv_mem_session_start`, `sv_mem_session_end`,
 `sv_mem_session_summary`, `sv_mem_context`) never trigger lazy auto-boot. The
-banner appears only once per server process; a later `sv_mem_session_start`
-adopts the lazily created row instead of creating a duplicate. Hooks remain the
-preferred path because they inject the full Auto-Boot Context Bundle before the
-first model turn, while lazy auto-boot is the client-agnostic safety net.
+injection appears at most once per server process (cached `ConventionsDigest`,
+invalidated on `standard`/pinned writes); a later `sv_mem_session_start` adopts
+the lazily created row instead of creating a duplicate. Hooks remain the
+preferred path because they inject context before the first model turn, while
+lazy auto-boot (plus `.sv-memory/conventions.md` on OpenCode v2) ensures
+Turn-0 conventions reach every client.
 
 **Key files:** `internal/mcp/respond.go` (`autoBootMiddleware`,
-`ensureSessionAutoBoot`, `consumeLazySession`), `internal/mcp/mcp_server.go`
-(middleware registration).
+`ensureSessionAutoBoot`, `consumeLazySession`, `getConventionsDigestCached`),
+`internal/mcp/mcp_server.go` (middleware registration & `GlobalGraphCache` pre-warm),
+`internal/memory/conventions_projection.go` (`SyncConventionsProjection`).
 
 ### Adaptive cross-tool chaining
 
@@ -201,6 +206,9 @@ sv-memory minimizes token usage at every layer:
 
 | Mechanism | Location | Effect |
 | :--- | :--- | :--- |
+| `tool_profile` | MCP server (`core` default) | Exposes 15 essential tools instead of 42 (cuts per-turn schema bloat) |
+| `serverInstructions` | MCP initialize | Compact ≤ 480-char guidance (fits client 512-char truncation limit) |
+| `autoboot_mode` | `autoBootMiddleware` | `conventions` (default) injects cached `ConventionsDigest` instead of full bundle |
 | `token_budget` | MCP tools | Truncates response to N tokens |
 | `bundleWhyChars` | Auto-Boot bundle | Caps rationale per memory (default 300) |
 | `truncateReason` | Judge/Compare | Caps relation reason to 200 chars |

@@ -16,7 +16,7 @@ When working with AI assistants in medium or large repositories, three recurring
 2. **Token Waste:** The AI needs to read dozens of source files over and over to understand the code structure.
 3. **Lack of Continuity:** Technical decisions stay trapped in individual chats instead of being shared with the team.
 
-**sv-memory** solves this by combining **persistent memories indexed with SQLite FTS5 BM25** and a **structural code dependency graph** exposed through 42 MCP (_Model Context Protocol_) tools.
+**sv-memory** solves this by combining **persistent memories indexed with SQLite FTS5 BM25** and a **structural code dependency graph** exposed through 42 MCP (_Model Context Protocol_) tools (defaulting to `tool_profile: core` with 15 essential tools for token economy).
 
 ---
 

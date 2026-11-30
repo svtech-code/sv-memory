@@ -16,7 +16,7 @@ Cuando trabajas con asistentes de IA en repositorios medianos o grandes, suceden
 2. **Desperdicio de Tokens:** La IA necesita leer decenas de archivos fuente una y otra vez para entender la estructura del código.
 3. **Falta de Continuidad:** Las decisiones técnicas quedan atrapadas en chats individuales en lugar de compartirse con el equipo.
 
-**sv-memory** resuelve esto combinando **memorias persistentes indexadas con SQLite FTS5 BM25** y un **grafo de dependencias estructural de código** expuesto a través de 42 herramientas MCP (_Model Context Protocol_).
+**sv-memory** resuelve esto combinando **memorias persistentes indexadas con SQLite FTS5 BM25** y un **grafo de dependencias estructural de código** expuesto a través de 42 herramientas MCP (_Model Context Protocol_) (con `tool_profile: core` por defecto de 15 herramientas esenciales para economía de tokens).
 
 ---
 
@@ -147,7 +147,7 @@ sv-memory hooks install --platform antigravity
 
 #### ¿Qué hace este comando?
 
-Crea `.agents/hooks.json`, `.agents/hooks/sv-memory.sh` (PreToolUse) y `.agents/hooks/sv-memory-preinvocation.sh` (PreInvocation). El hook PreToolUse intercepta las lecturas de archivos (`view_file`, `grep_search`, `list_dir`) para que el agente consulte la memoria del proyecto antes de leer código a ciegas; el hook PreInvocation arranca la sesión de forma determinista e inyecta el Auto-Boot Context Bundle (primera invocación) o un recordatorio adaptativo (invocaciones posteriores), de modo que los modelos Gemini usan sv-memory sin un `sv_mem_session_start` manual. Además se escribe una regla always-on corta en `.agents/rules/sv-memory.md` que mantiene el protocolo graph-first/spec-first presente incluso cuando el modelo diluye el `AGENTS.md`.
+Configura `.agents/hooks.json` invocando los subcomandos nativos en Go `sv-memory hooks agy-pretool` (PreToolUse) y `sv-memory hooks agy-preinvocation` (PreInvocation). El hook PreToolUse intercepta las lecturas de archivos (`read_file`, `view_file`, `grep_search`, `list_dir`) para que el agente consulte la memoria del proyecto antes de leer código a ciegas; el hook PreInvocation arranca la sesión de forma determinista e inyecta el Auto-Boot Context Bundle (o `ConventionsDigest` si ya hay una sesión activa) vía `systemMessage` en la primera invocación, o un recordatorio adaptativo en invocaciones posteriores, de modo que los modelos Gemini usan sv-memory sin un `sv_mem_session_start` manual. Además se escribe una regla always-on corta en `.agents/rules/sv-memory.md` que mantiene el protocolo graph-first/spec-first presente incluso cuando el modelo diluye el `AGENTS.md`.
 
 Existen dos modos:
 
@@ -160,7 +160,7 @@ Existen dos modos:
 
 > **Degradación y fail-open:** los scripts de hook nunca llaman al servidor sv-memory solo inspeccionan archivos locales y variables de entorno. Si sv-memory no está inicializado (sin `.sv-memory/`), el binario no está en el PATH, o está `SV_MEMORY_STRICT_DISABLE=1`, el modo strict **permite** la lectura en lugar de bloquearla, de modo que un sv-memory ausente o mal configurado nunca deje al agente atascado. Ten en cuenta que el _bloqueo_ strict solo está implementado en Antigravity CLI; en Claude Code el modo strict es solo nudge (nunca bloquea).
 
-> **Inyección silenciosa de contexto (opt-in, default off):** los hooks de Claude Code pueden auto-inyectar un context pack compacto grafo+memorias (salida de `sv-memory context <file>`) como `additionalContext` en la primera `Read` de cada archivo. Actívala con `sv-memory hooks install --platform claude-code --context-injection`, que crea el marcador `.sv-memory/context-injection-enabled`. La salida se cachea por archivo para la sesión y está acotada en tiempo (2s); el hook siempre sale con `exit 0`, de modo que un binario o `.sv-memory` ausente nunca rompe una llamada. Desactívala con `sv-memory hooks uninstall --context-injection`. Codex y OpenCode no soportan inyección por `additionalContext` y mantienen el mecanismo de nudge/skill; Antigravity usa su hook `PreInvocation` nativo (`injectSteps`/`ephemeralMessage`) para auto-iniciar la sesión e inyectar contexto.
+> **Inyección silenciosa de contexto (opt-in, default off):** los hooks de Claude Code pueden auto-inyectar un context pack compacto grafo+memorias (salida de `sv-memory context <file>`) como `additionalContext` en la primera `Read` de cada archivo. Actívala con `sv-memory hooks install --platform claude-code --context-injection`, que crea el marcador `.sv-memory/context-injection-enabled`. La salida se cachea por archivo para la sesión y está acotada en tiempo (2s); el hook siempre sale con `exit 0`, de modo que un binario o `.sv-memory` ausente nunca rompe una llamada. Desactívala con `sv-memory hooks uninstall --context-injection`. Codex y OpenCode no soportan inyección por `additionalContext` y mantienen el mecanismo de nudge/skill (además de `.sv-memory/conventions.md` en OpenCode); Antigravity usa su hook `PreInvocation` nativo en Go (`injectSteps`/`systemMessage`) para auto-iniciar la sesión e inyectar contexto/convenciones.
 
 > **Por proyecto:** Repite este comando en cada repositorio donde trabajes con IA. Las plataformas soportadas son `claude-code`, `codex`, `antigravity` y `opencode` (omite `--platform` para instalarlo en todas).
 

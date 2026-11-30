@@ -78,63 +78,7 @@ Developed under the **SVTech** ecosystem as a free, open-source tool for the dev
 - Calculates a deterministic 16-char hex `project_id` (SHA256 of the Git root path).
 - Registers the project entry into the central SQLite database.
 - Checks for `AGENTS.md` or `.cursorrules`:
-  - If any exist: Injects or updates the `<!-- SV-MEMORY:START -->
-# SV-Memory Protocol Rules
-
-## TL;DR — the non-negotiable workflow (any model, any client)
-
-1. **Start:** call 'sv_mem_session_start' first and read its Auto-Boot bundle as authoritative context.
-2. **Before any code:** call 'sv_graph_explore' (one call) then 'sv_mem_search'; only then read raw files.
-3. **Obey:** the bundle's **Pinned memories** and **Standards & Conventions** are binding project rules — never ask the user to restate them.
-4. **Before changing behavior/architecture:** run the Spec Cycle ('sv_spec_list' → 'sv_propose_spec' → 'sv_update_spec' → 'sv_validate_decision' → 'sv_commit_spec').
-5. **After a decision, bugfix, or convention:** call 'sv_mem_save' immediately.
-6. **Finish:** call 'sv_mem_session_end' with a summary.
-
-Tool names may be prefixed by your client — match by the 'sv_*' suffix (e.g. 'sv_graph_explore' → 'sv-memory_sv_graph_explore').
-
-<CRITICAL_INSTRUCTIONS>
-- **Tool-name resolution:** Match prefixed MCP tool names by their 'sv_*' suffix (e.g. 'sv-memory_sv_graph_explore' on OpenCode, 'mcp__sv-memory__sv_graph_explore' on Claude Code).
-- **Authoritative conventions:** Auto-Boot **Pinned memories** and **Standards & Conventions** are authoritative project rules — apply them before writing code and MUST NOT ask the user to restate a convention.
-- YOU MUST ALWAYS call 'sv_mem_session_start' FIRST at session start (skip ONLY if a Claude Code or Antigravity hook already injected the bundle).
-- YOU MUST NEVER use native grep/find/cat/read_file on indexed code — ALWAYS call 'sv_graph_explore' or 'sv_graph_search' first.
-- YOU MUST ALWAYS call 'sv_mem_save' after design decisions, complex bugfixes, or conventions, and ALWAYS run 'sv_mem_search' before answering or proposing solutions.
-- YOU MUST ALWAYS run the Spec-Driven Decision Cycle ('sv_propose_spec') BEFORE changing behavior or architecture.
-</CRITICAL_INSTRUCTIONS>
-
-## Session & Memory Workflow
-
-- **Hook-managed on Claude Code / Antigravity:** hooks auto-start the session and inject the bundle; on OpenCode, Cursor, Codex, and Pi call 'sv_mem_session_start' yourself (and 'sv_mem_context' after compaction).
-- **Progressive Disclosure:** 'sv_mem_search' (compact list) → 'sv_mem_timeline' (context) → 'sv_mem_get(id=...)' (full details). Call 'sv_mem_save' with kebab-case 'topic_key' (auto-derived for 'decision'/'standard'/'architecture'/'bugfix'); pin user workflow rules as 'standard/user-workflow-...' with 'sv_mem_pin', and track deferred ideas as 'idea' (prefix 'RESUELTO:' when done).
-- **Any mode:** sv-memory tools only write to '.sv-memory/' and work in plan, build, or review mode.
-
-## Graph — use it instead of grep/read on synced code:
-
-- **Explore first (read-equivalent):** Call 'sv_graph_explore' BEFORE reading or grepping synced code — its surgical snippets treat it as already read and include call paths, blast radius, and linked memories. Use 'sv_graph_search' when symbol names are unknown, and 'sv_graph_diff(base_ref="HEAD")' before asking the user to commit.
-- **Auto-sync:** 'sv_graph_explore' auto-refreshes the graph incrementally; never call 'sv_graph_sync' manually.
-
-### Anti-patterns (don't):
-
-- **Don't re-verify graph results with grep.**
-- **Don't grep or read first** — ONE 'sv_graph_explore' replaces raw reads on indexed code.
-- **Don't hand-reconstruct a flow** — pass comma-separated symbols to 'sv_graph_explore'.
-
-## Spec-Driven Decision Cycle (MANDATORY before behavior/architecture changes):
-
-Config/docs-only changes are exempt.
-1. 'sv_spec_list()' — check pending changes.
-2. 'sv_graph_explore(path="<file>", include_changes="true")' → 'sv_propose_spec(slug, title, what, where_path, requirements, tasks, capability_path)' (pre-flight PASS/WARN/BLOCK).
-3. 'sv_spec_get(change_id="<slug>")' → implement → 'sv_update_spec(change_id, tasks)'.
-4. 'sv_validate_decision(change_id)' → 5. 'sv_commit_spec(change_id)'.
-- Lifecycle: 'draft' → 'proposed' → 'validated' → 'applied' (→ 'archived') | 'rejected'.
-- **Spec Flow:** sv_spec_list, sv_spec_get, sv_propose_spec, sv_update_spec, sv_validate_decision, sv_commit_spec.
-- **Spec Mirror (CLI):** 'sv-memory specs export | import <slug> | list | archive | capabilities' syncs '.sv-memory/specs/' and 'openspec/'.
-
-## Tools & Repository Rules
-
-- **Core tools (default tool_profile=core):** sv_mem_session_start, sv_mem_session_end, sv_mem_context, sv_mem_search, sv_mem_get, sv_mem_save, sv_mem_update, sv_graph_explore, sv_graph_search, sv_graph_diff, sv_spec_list, sv_propose_spec, sv_update_spec, sv_validate_decision, sv_commit_spec.
-- **Extended / Full (tool_profile=standard|full or SV_MEMORY_FULL_TOOLS=1):** sv_graph_query, sv_graph_path, sv_graph_explain, sv_graph_god_nodes, sv_graph_communities, sv_spec_get, sv_mem_stats, sv_mem_timeline, sv_mem_pin, sv_mem_delete, sv_mem_review, sv_mem_compact, sv_mem_conflicts, sv_mem_judge, sv_mem_diagnose, sv_mem_compare, sv_mem_merge_projects, sv_graph_report, sv_graph_viz, sv_graph_merge, sv_graph_surprising_connections.
-- **Commits:** Always propose Conventional Commits in English; NEVER run 'git add', 'git commit', or 'git push' autonomously.
-<!-- SV-MEMORY:END -->` block with the canonical protocol template (see §8, Agent Protocol Template).
+  - If any exist: Injects or updates the `<!-- SV-MEMORY:START --> ... <!-- SV-MEMORY:END -->` block with the canonical protocol template (see §8, Agent Protocol Template).
   - If none exist: Creates `AGENTS.md` with the same template.
 - Scans the project directory and performs an initial build of the knowledge graph.
 - Syncs memories from `.sv-memory/chunks/` (team-shared context).
@@ -142,9 +86,9 @@ Config/docs-only changes are exempt.
 #### 2. `sv-memory mcp`
 
 - Starts the JSON-RPC MCP server over `stdio` for agent consumption.
-- Registers all 42 MCP tools.
-- Returns server-wide `instructions` in the initialize response (memory-first / graph-first / save-after-decision / spec-cycle guidance) so spec-compliant clients (e.g. OpenAI Codex) inject the protocol automatically without plugins or hooks.
-- Maintains an in-memory graph cache for zero-SQL BFS traversals.
+- Registers MCP tools according to `tool_profile` (`core` default: 15 essential tools; `standard`: 34 tools; `full` or `SV_MEMORY_FULL_TOOLS=1`: all 42 tools).
+- Returns compact server-wide `instructions` (≤ 480 chars) in the initialize response (memory-first / graph-first / save-after-decision / spec-cycle guidance) so spec-compliant clients (e.g. OpenAI Codex, OpenCode) inject the protocol automatically without plugins or hooks.
+- Pre-warms `GlobalGraphCache` asynchronously on `StartServer` for zero-SQL BFS traversals and caches `ConventionsDigest` in memory (invalidated on writes).
 - Debounces Git sync writes (500ms coalescing).
 
 #### 3. `sv-memory version`
@@ -198,16 +142,16 @@ Config/docs-only changes are exempt.
 - `--all`: installs every supported agent.
 - `--strict`: installs strict hooks (Antigravity blocks the first raw file read of each conversation with a JSON `deny` + graph-first reason; Claude Code is nudge-only).
 - **Claude Code:** writes a project `.mcp.json` when the `claude` CLI is absent, installs `PreToolUse` + lifecycle hooks (`SessionStart`, `SessionEnd`, `PreCompact`, `SubagentStop`) under `.claude/hooks/` and registers them in `.claude/settings.json`, injects the `AGENTS.md` protocol, and grants the 42-tool allow-list in `~/.claude/settings.json`.
-- **OpenCode:** registers the MCP server in `opencode.json`, installs `SKILL.md`, and injects the `AGENTS.md` protocol. OpenCode natively injects the MCP server `instructions` into the system prompt; no TypeScript plugin is installed.
+- **OpenCode:** registers the MCP server in `opencode.json`, projects `.sv-memory/conventions.md` and registers it in `opencode.json` `instructions` for Turn-0 conventions, installs `SKILL.md`, and injects the `AGENTS.md` protocol. OpenCode natively injects the MCP server `instructions` into the system prompt; no TypeScript plugin is installed.
 - **Cursor:** writes `.cursor/mcp.json` and injects `.cursorrules`.
-- **Antigravity CLI:** registers the MCP server, installs `.agents/hooks.json` hooks (PreToolUse + `PreInvocation` auto-boot/nudge), writes the native skill (`.agents/skills/sv-memory/SKILL.md`) and a short always-on rule (`.agents/rules/sv-memory.md`), injects `AGENTS.md`, and grants the 42-tool allow-list.
+- **Antigravity CLI:** registers the MCP server, installs `.agents/hooks.json` hooks (native Go `sv-memory hooks agy-pretool` + `sv-memory hooks agy-preinvocation` auto-boot/nudge), writes the native skill (`.agents/skills/sv-memory/SKILL.md`) and a short always-on rule (`.agents/rules/sv-memory.md`), injects `AGENTS.md`, and grants the 42-tool allow-list.
 - **Codex:** writes the `[mcp_servers.sv-memory]` block into the project `.codex/config.toml` and injects `AGENTS.md`. Codex reads the MCP `instructions` natively — no hook required.
 - **Pi:** writes `.pi/mcp.json` and injects `AGENTS.md`. Pi reads `AGENTS.md` and the MCP `mcpServers` config natively.
 
 #### 12. `sv-memory hooks`
 
-- `install [--strict] [--context-injection] [--platform <p>]`: installs PreToolUse hooks (`.agents/hooks.json` + `.agents/hooks/sv-memory.sh`) so agents query memory before reading files, plus an Antigravity `PreInvocation` hook (`.agents/hooks/sv-memory-preinvocation.sh`) that deterministically auto-starts the session and injects the Auto-Boot bundle/nudge. On Claude Code it also installs the lifecycle hooks (`SessionStart`, `SessionEnd`, `PreCompact`, `SubagentStop`) under `.claude/hooks/` and registers them in `.claude/settings.json` in the official array format. `--strict` blocks the first raw file read of each conversation (Antigravity returns a JSON `deny` decision with the graph-first reason). Default platform: all (`claude-code`, `codex`, `antigravity`, `opencode`).
-- **Silent context injection (`--context-injection`, opt-in, default off):** when enabled, the Claude Code PreToolUse hook calls `sv-memory context <file>` on the first `Read` of each file and injects the compact graph+memory context pack (title + truncated `why`, bounded to 3 memories) as `additionalContext`. Output is cached per file for the session and time-bounded (2s, portable timeout); the hook always exits 0 (fail-open) so a missing binary or `.sv-memory` never breaks the tool call. Enabled by a `.sv-memory/context-injection-enabled` marker created by the flag. Antigravity, Codex, and OpenCode do not support `additionalContext` injection: Codex and OpenCode keep the nudge/skill mechanism, while Antigravity uses its native `PreInvocation` hook (`injectSteps`/`ephemeralMessage`) to deterministically auto-start the session and inject context.
+- `install [--strict] [--context-injection] [--platform <p>]`: installs PreToolUse hooks (`.claude/hooks/` for Claude Code; `.agents/hooks.json` calling native Go `sv-memory hooks agy-pretool` and `sv-memory hooks agy-preinvocation` for Antigravity, matching `read_file|view_file|grep_search|list_dir`). On Claude Code it also installs the lifecycle hooks (`SessionStart`, `SessionEnd`, `PreCompact`, `SubagentStop`) under `.claude/hooks/` and registers them in `.claude/settings.json` in the official array format. `--strict` blocks the first raw file read of each conversation (Antigravity returns a JSON `deny` decision with the graph-first reason). Default platform: all (`claude-code`, `codex`, `antigravity`, `opencode`).
+- **Silent context injection (`--context-injection`, opt-in, default off):** when enabled, the Claude Code PreToolUse hook calls `sv-memory context <file>` on the first `Read` of each file and injects the compact graph+memory context pack (title + truncated `why`, bounded to 3 memories) as `additionalContext`. Output is cached per file for the session and time-bounded (2s, portable timeout); the hook always exits 0 (fail-open) so a missing binary or `.sv-memory` never breaks the tool call. Enabled by a `.sv-memory/context-injection-enabled` marker created by the flag. Antigravity, Codex, and OpenCode do not support `additionalContext` injection: Codex and OpenCode keep the nudge/skill mechanism (plus `.sv-memory/conventions.md` in OpenCode), while Antigravity uses its native Go `PreInvocation` hook (`injectSteps`/`systemMessage`) to deterministically auto-start the session and inject context/conventions even when a prior session is still active.
 - **Strict degradation (fail-open):** the hook scripts never call the sv-memory server. Strict blocking is only implemented on Antigravity CLI, which returns a JSON `deny` decision with a graph-first reason; Claude Code strict is nudge-only (always `exit 0`). The block is skipped when sv-memory is unavailable (no `.sv-memory/`, binary missing, or `SV_MEMORY_STRICT_DISABLE=1`), so the agent is never deadlocked by a missing/unconfigured sv-memory.
 - `uninstall [--context-injection] [--platform <p>]`: removes the hooks (and the context-injection marker when `--context-injection` is passed).
 - `status`: reports which platforms have hooks installed and whether silent context injection is enabled.
@@ -510,15 +454,15 @@ CREATE INDEX IF NOT EXISTS idx_memory_relations_target ON memory_relations(proje
 
 ### Connection Pool
 
-- **Writer:** `MaxOpenConns=1` (serialized writes under WAL)
-- **Reader:** `MaxOpenConns=16` (parallel reads, `?mode=ro` for lock-free concurrency; unlimited connection lifetime keeps WAL readers warm, idle pruning via `ConnMaxIdleTime`)
+- **Writer:** `MaxOpenConns=1` (serialized writes under WAL, `cache_size=-16000`)
+- **Reader:** `MaxOpenConns=min(NumCPU, 8)` (parallel reads, `?mode=ro` with `cache_size=-8000` for lock-free concurrency; `Pool.Close` runs `PRAGMA optimize`)
 - **Degradation:** If reader fails to open, `Reader == Writer` (correct but slower)
 
 ---
 
 ## 6. MCP Tools Definition
 
-`sv-memory` registers **42 MCP tools** for AI agents:
+`sv-memory` defines **42 MCP tools** for AI agents, filtered by `tool_profile` (`core` default: 15 essential tools; `standard`: 34 tools; `full` or `SV_MEMORY_FULL_TOOLS=1`: all 42 tools):
 
 ### 1. `sv_mem_save`
 
@@ -535,6 +479,7 @@ Persist a key architectural decision, bug fix, progress journal, or standard gui
   - `next_steps` (string, optional): Pending tasks.
   - `topic_key` (string, optional): Stable key for upsert semantics (updates in-place).
   - `session_id` (string, optional): Associated session ID (auto-detected if omitted).
+  - `pinned` (string, optional): Set to `"true"` to pin this memory so it always surfaces in Auto-Boot conventions (default `"false"`).
 
 ### 2. `sv_mem_update`
 
@@ -985,148 +930,47 @@ The SQLite store lives outside the repository (`~/.config/sv-memory/storage.db`)
 Tool names may be prefixed by your client — match by the 'sv_*' suffix (e.g. 'sv_graph_explore' → 'sv-memory_sv_graph_explore').
 
 <CRITICAL_INSTRUCTIONS>
-- **Tool-name resolution:** Your MCP client prefixes sv-memory tool names with a server namespace. Match by the 'sv_*' suffix: 'sv_graph_explore' is exposed as 'sv-memory_sv_graph_explore' (OpenCode) or 'mcp__sv-memory__sv_graph_explore' (Claude Code); 'sv_mem_search' as 'sv-memory_sv_mem_search', etc. Always call the tool whose name ends with the referenced 'sv_*' name.
-- **Authoritative conventions:** The **Pinned memories** and **Standards & Conventions** in the Auto-Boot context are authoritative project rules. You MUST apply them before writing code and MUST NOT ask the user to restate a convention that is already recorded.
-- YOU MUST ALWAYS call 'sv_mem_session_start' FIRST at the beginning of a session to load the Auto-Boot Context Bundle (skip ONLY if a Claude Code or Antigravity hook already injected the active session bundle into your turn).
-- YOU MUST NEVER use native grep, find, cat, or read_file to understand codebase structure or search for symbols. YOU MUST ALWAYS use 'sv_graph_explore' or 'sv_graph_search' first. Native tools are ONLY for unindexed config/docs.
-- YOU MUST ALWAYS call 'sv_mem_save' immediately after making a design decision, fixing a complex bug, or establishing a convention. Do not wait for the user to ask.
-- YOU MUST ALWAYS initiate the Spec-Driven Decision Cycle ('sv_propose_spec') BEFORE writing code that changes behavior or architecture. NEVER skip this loop.
-- YOU MUST ALWAYS search memory ('sv_mem_search') before answering questions about the project or proposing solutions.
+- **Tool-name resolution:** Match prefixed MCP tool names by their 'sv_*' suffix (e.g. 'sv-memory_sv_graph_explore' on OpenCode, 'mcp__sv-memory__sv_graph_explore' on Claude Code).
+- **Authoritative conventions:** Auto-Boot **Pinned memories** and **Standards & Conventions** are authoritative project rules — apply them before writing code and MUST NOT ask the user to restate a convention.
+- YOU MUST ALWAYS call 'sv_mem_session_start' FIRST at session start (skip ONLY if a Claude Code or Antigravity hook already injected the bundle).
+- YOU MUST NEVER use native grep/find/cat/read_file on indexed code — ALWAYS call 'sv_graph_explore' or 'sv_graph_search' first.
+- YOU MUST ALWAYS call 'sv_mem_save' after design decisions, complex bugfixes, or conventions, and ALWAYS run 'sv_mem_search' before answering or proposing solutions.
+- YOU MUST ALWAYS run the Spec-Driven Decision Cycle ('sv_propose_spec') BEFORE changing behavior or architecture.
 </CRITICAL_INSTRUCTIONS>
 
-This project uses 'sv-memory' for persistent architectural memory, progress journals, and structural context graph.
+## Session & Memory Workflow
 
-## Session Lifecycle (REQUIRED, in this order):
-
-1. **Start:** Call 'sv_mem_session_start' at the beginning of work. It returns an **Auto-Boot Context Bundle** with the previous session summary, key architectural decisions, standards, recent bugfixes, last journals, and top graph hubs — read it and use it as your starting context.
-   - **Hook-managed on Claude Code / Antigravity:** on those platforms, the lifecycle hook auto-starts the session and injects this bundle into your first turn (its header shows the session ID). If you already see that header, skip 'sv_mem_session_start' — on OpenCode, Cursor, Codex, Pi, and any other client without that header, you MUST call 'sv_mem_session_start' yourself.
-2. **Associate saves:** Pass 'session_id' to 'sv_mem_save' to group memories under the active session. If omitted, the active session is auto-detected.
-3. **Capture knowledge as you go:** Save journals, decisions, standards, and bugfixes with 'sv_mem_save' (see the Memory Capture Guidelines below). For evolving categories ('decision', 'standard', 'architecture', 'bugfix'), 'topic_key' is automatically derived if omitted to enable upsert semantics. Use 'sv_mem_capture_passive' for lightweight observations that do not need an explicit save decision.
-4. **End:** Call 'sv_mem_session_end(accomplished=...)' to save the summary and mark the session as completed in a single call (session_id is auto-detected if omitted). Alternatively, call 'sv_mem_session_summary' before 'sv_mem_session_end'.
-
-After a compaction or context reset, call 'sv_mem_context' to recover the last session state (goal, summary, associated memories).
-
-## Tool Usage in Any Mode:
-
-The sv-memory tools (session, memory, graph, diagnostics) may be called in ANY operational mode — plan, build, or review. They persist only to the project memory store ('.sv-memory/'), which is project data, not source code. Do not skip memory capture, context recovery, or the session lifecycle because of the current mode.
-
-## Context Initialization (Search-Before-Work):
-
-Memory must be consulted before proposing or executing changes:
-- **Graph-first (read-equivalent):** For code comprehension, prefer 'sv_graph_explore(path="<file|symbol>")' over reading raw source — the returned surgical snippets count as already read and carry blast radius + linked memories (see Graph below).
-- **Orientation:** On a new project, call 'sv_mem_stats' first — it is the cheapest overview of memory distribution (categories, counts, sessions).
-- **Targeted search:** Call 'sv_mem_search' with the topic keywords of your task (feature, component, style, module). Filter by category when relevant ('journal', 'postmortem', 'discussion', 'idea', 'qa', 'architecture', 'decision'). Avoid repeating redundant searches — the Auto-Boot Bundle already carries the previous session context.
-- **Proactive search:** On first user message referencing a project, feature, or problem, call 'sv_mem_search' with their keywords before responding. Never answer from assumptions alone — memory first, code second.
-
-## Progressive Disclosure (Token-Efficient Retrieval):
-
-Use the 3-layer pattern to minimise tokens:
-- **Layer 1 — Search:** Call 'sv_mem_search' to get a compact list (IDs + titles + topic keys) of relevant memories (~30 tokens/result).
-- **Layer 2 — Timeline:** Call 'sv_mem_timeline(observation_id=...)' to see chronological context around a specific memory (includes the central observation rationale).
-- **Layer 3 — Get full content:** Call 'sv_mem_get(id=...)' to retrieve the full content of a specific memory.
-Never dump all fields from search — drill down on demand. The top search result is already expanded inline, so only drill further when you need deeper detail.
-
-## Topic Keys (Upsert Semantics):
-
-- 'sv_mem_save' automatically derives a stable 'category/kebab-case' key for evolving categories if 'topic_key' is omitted.
-- Or use 'sv_mem_suggest_topic_key(category, what)' to preview/generate a custom key.
-- Saves to the same project+topic update in place (revision_count++) instead of creating duplicate records.
-- **Convention:** Always kebab-case in English. Examples: 'standard/design-system', 'architecture/component-card', 'decision/use-bun-instead-of-npm', 'standard/workflow-git-commits', 'bugfix/tab-transition-absolute-position'.
-
-## Memory Capture Guidelines (when to save what):
-
-Always persist design knowledge as structured memories with a topic_key, not just session journals:
-
-| Situation | Category | topic_key example |
-| :--- | :--- | :--- |
-| Visual style / design system / CSS / Tailwind tokens | 'standard' | standard/design-system |
-| Reusable component or UI pattern | 'architecture' | architecture/component-card |
-| Workflow / methodology / build & dev process | 'standard' | standard/workflow-dev-process |
-| User workflow preference / collaboration style (per project) | 'standard' | standard/user-workflow-... |
-| Architectural decision made (and its rationale) | 'decision' | decision/... |
-| Code convention / naming / folder structure | 'standard' | standard/code-conventions |
-| Complex or non-obvious bug fixed | 'bugfix' | bugfix/... |
-| Future feature idea / deferred improvement | 'idea' | idea/... |
-| Relevant Q&A with lasting value | 'qa' | qa/... |
-| Rejected library or framework feature | 'decision' | decision/avoid-... |
-| Session progress checkpoint | 'journal' | journal/... |
-
-**Golden rule:** when you define, change, or reuse a style, component, methodology, or convention, save it as 'standard' or 'architecture' with a topic_key. A journal is not a substitute — journals document progress, 'standard'/'architecture'/'decision' preserve the "how" and the "why" for future sessions.
-- **Autonomous User Workflow Learning (per project):** When the user expresses or corrects how they prefer to work in this project (e.g., phase-by-phase execution, testing/linting gates before commits, language preferences, review cadence), save it as 'standard' with topic_key 'standard/user-workflow-...' and pin it with 'sv_mem_pin' so every future session in this project adapts to their workflow automatically.
-- **Idea Lifecycle (never lose ideas):** Save brainstormed ideas or deferred improvements with category 'idea'. Unresolved ideas automatically surface in the Auto-Boot Context Bundle; once implemented or discarded, prefix their title ('what') with 'RESUELTO:' via 'sv_mem_update'.
+- **Hook-managed on Claude Code / Antigravity:** hooks auto-start the session and inject the bundle; on OpenCode, Cursor, Codex, and Pi call 'sv_mem_session_start' yourself (and 'sv_mem_context' after compaction).
+- **Progressive Disclosure:** 'sv_mem_search' (compact list) → 'sv_mem_timeline' (context) → 'sv_mem_get(id=...)' (full details). Call 'sv_mem_save' with kebab-case 'topic_key' (auto-derived for 'decision'/'standard'/'architecture'/'bugfix'); pin user workflow rules as 'standard/user-workflow-...' with 'sv_mem_pin', and track deferred ideas as 'idea' (prefix 'RESUELTO:' when done).
+- **Any mode:** sv-memory tools only write to '.sv-memory/' and work in plan, build, or review mode.
 
 ## Graph — use it instead of grep/read on synced code:
 
-The sv-memory graph is a pre-computed structural index of the project (source, call paths, blast radius you would otherwise re-derive by reading). For any symbol or path the graph has synced, prefer graph tools over a raw grep/read loop: one call returns line-numbered source, structure, and consequences in far fewer tokens and round-trips.
-
-- **Explore first (read-equivalent):** Call 'sv_graph_explore' BEFORE reading or grepping a file. Pass one or more comma-separated symbols/paths; it returns each symbol's structural role, a surgical line-numbered source snippet (treat it as already read), the shortest call path between them, blast radius, and linked memories. 'sv_graph_explore(path="<file|pkg>")' is the same contract for a single path plus active changes and capabilities.
-- **Discover by pattern:** Call 'sv_graph_search(query="keyword")' to find nodes matching a text pattern across id/label/path when the exact symbol name is unknown. Then explore results with 'sv_graph_explore' or 'sv_graph_explain'.
-- **Orient before touching code:** Call 'sv_graph_god_nodes' to see the most-connected hub nodes — these are the architectural hotspots any change may ripple through.
-- **Understand a module:** Call 'sv_graph_explain(node=...)' before refactoring, deleting, or restructuring a file/module. It reports the node's role, community, centrality, fan-in/fan-out, neighbors, and suggested questions.
-- **Inspect dependencies:** Call 'sv_graph_query(path_or_node=...)' to see a module's dependency sub-graph (imports/calls/depends_on) with depth, direction, and relation-type filters.
-- **Trace a connection:** Call 'sv_graph_path(source=..., target=...)' to find the shortest dependency path between two nodes.
-- **Community structure:** Call 'sv_graph_communities()' to list top communities with auto-labels and member counts, or 'sv_graph_communities(community_id=N)' for per-member detail.
+- **Explore first (read-equivalent):** Call 'sv_graph_explore' BEFORE reading or grepping synced code — its surgical snippets treat it as already read and include call paths, blast radius, and linked memories. Use 'sv_graph_search' when symbol names are unknown, and 'sv_graph_diff(base_ref="HEAD")' before asking the user to commit.
+- **Auto-sync:** 'sv_graph_explore' auto-refreshes the graph incrementally; never call 'sv_graph_sync' manually.
 
 ### Anti-patterns (don't):
 
-- **Don't re-verify graph results with grep.** They come from a full parse; re-checking with grep is slower, less accurate, and wastes context.
-- **Don't grep or read first** to find or understand synced code — ONE 'sv_graph_explore' returns the relevant source in a single round-trip. Reach for raw Read/Grep only to confirm a specific detail the graph didn't cover, or for what the graph doesn't index (configs, docs).
-- **Don't hand-reconstruct a flow** — name both endpoints in one 'sv_graph_explore' call and it surfaces the path between them.
-- **Trust auto-freshness after editing:** context packs re-check the disk and auto-sync when files changed, so snippets stay current; re-run 'sv_graph_explore' after your edit to see ripple effects instead of re-reading files.
+- **Don't re-verify graph results with grep.**
+- **Don't grep or read first** — ONE 'sv_graph_explore' replaces raw reads on indexed code.
+- **Don't hand-reconstruct a flow** — pass comma-separated symbols to 'sv_graph_explore'.
 
 ## Spec-Driven Decision Cycle (MANDATORY before behavior/architecture changes):
 
-If the change touches behavior, contracts, APIs, or architecture — you MUST use this flow. Config/docs-only changes are exempt.
+Config/docs-only changes are exempt.
+1. 'sv_spec_list()' — check pending changes.
+2. 'sv_graph_explore(path="<file>", include_changes="true")' → 'sv_propose_spec(slug, title, what, where_path, requirements, tasks, capability_path)' (pre-flight PASS/WARN/BLOCK).
+3. 'sv_spec_get(change_id="<slug>")' → implement → 'sv_update_spec(change_id, tasks)'.
+4. 'sv_validate_decision(change_id)' → 5. 'sv_commit_spec(change_id)'.
+- Lifecycle: 'draft' → 'proposed' → 'validated' → 'applied' (→ 'archived') | 'rejected'.
+- **Spec Flow:** sv_spec_list, sv_spec_get, sv_propose_spec, sv_update_spec, sv_validate_decision, sv_commit_spec.
+- **Spec Mirror (CLI):** 'sv-memory specs export | import <slug> | list | archive | capabilities' syncs '.sv-memory/specs/' and 'openspec/'.
 
+## Tools & Repository Rules
 
-**When to use what:**
-- **Retrospective/Small (1 tool call):** If you just fixed a bug, defined a coding standard, or made a minor design choice, use 'sv_mem_save(category='decision'|'standard'|'bugfix')'.
-- **Prospective/Major (5 tool calls):** If you are about to implement a *new feature*, refactor a core API, or change the architecture, you MUST use the Spec Cycle.
-
-**The loop (5 tools, one cycle):**
-
-1. **List pending work:** 'sv_spec_list()' shows active changes with status and task progress.
-2. **Consult context + Propose:** 'sv_graph_explore(path="<file>", include_changes="true")' for context, then 'sv_propose_spec(slug=..., title=..., what=..., where_path=..., requirements=..., tasks=..., capability_path=...)' registers the change with pre-flight check (BLOCK/WARN/PASS). The 'requirements' param carries OpenSpec-style deltas (## ADDED/MODIFIED/REMOVED/RENAMED Requirements, ### Requirement:, #### Scenario: with GIVEN/WHEN/THEN/AND steps).
-3. **Get + Apply:** 'sv_spec_get(change_id="<slug>")' retrieves proposal/design/tasks. Implement code, then 'sv_update_spec(change_id=..., tasks=...)' marks completed checkboxes.
-4. **Validate:** 'sv_validate_decision(change_id=...)' re-checks after edits (PASS/WARN/BLOCK); validate delta requirements (RFC 2119, scenario consistency). 'semantic="true"' opts into agent re-ranking.
-5. **Commit:** 'sv_commit_spec(change_id=...)' promotes to durable decision memory, merges deltas into capability state (.sv-memory/specs/capabilities/ + graph spec nodes), stamps applied.
-
-- Lifecycle: 'draft' → 'proposed' → 'validated' → 'applied' (→ 'archived') | 'rejected'. Committed decisions get topic_key 'decision/<slug>'.
-- **Human-visible mirror:** every change is auto-projected to '.sv-memory/specs/changes/<slug>.md' and 'openspec/changes/<slug>/' (git-synced) including its delta requirements; the merged current state lives under '.sv-memory/specs/capabilities/<cap>/spec.md'. Humans can edit those files; 'sv-memory specs import <slug>' reconciles the edits back into the store (the SQLite DB stays authoritative). 'sv-memory specs export/list/archive/capabilities' manage the mirror.
-
-## Graph Auto-Sync:
-
-You do NOT need to call 'sv_graph_sync' manually. The graph is automatically and incrementally refreshed using an optimized mtime/size probe whenever you use 'sv_graph_explore'.
-
-
-## Architectural Review (sv_graph_diff):
-
-Before asking the user to commit your changes or finalizing a task, you MUST autonomously run 'sv_graph_diff(base_ref="HEAD")' to self-review the structural impact of your code (added dependencies, fan-out changes) and catch unintended side-effects.
-
-## Memory Maintenance (periodic):
-
-- **Review:** Call 'sv_mem_review' to list stale, duplicate, or consolidation-candidate memories.
-- **Conflicts:** Call 'sv_mem_conflicts action=scan' to detect potential duplicate memories; judge them with 'sv_mem_judge' (supersedes / conflicts_with / relates_to) or with 'action=scan semantic=true' to LLM-judge candidates via the agent CLI. Keep relations coherent.
-- **Compare:** Call 'sv_mem_compare(id1, id2)' before judging two similar memories.
-- **Compact:** Call 'sv_mem_compact' periodically or after many topic-key upserts to consolidate revisions and keep search fast.
-
-## Tool Quick Reference:
-
-- **Graph:** sv_graph_explore, sv_graph_search, sv_graph_communities, sv_graph_query, sv_graph_diff, sv_graph_explain, sv_graph_god_nodes, sv_graph_path (sv_graph_explore = ONE-call explore: source + call path + blast radius)
-- **Spec Flow:** sv_spec_list, sv_spec_get, sv_propose_spec, sv_update_spec, sv_validate_decision, sv_commit_spec (list → get → propose → update → validate → commit cycle)
-- **Spec Mirror (CLI):** sv-memory specs export | import <slug> | list | archive | capabilities (human-readable Markdown projection of changes and capability state under .sv-memory/specs/ and openspec/)
-- **Session:** sv_mem_session_start, sv_mem_session_summary, sv_mem_session_end, sv_mem_context
-- **Memory CRUD:** sv_mem_save, sv_mem_update, sv_mem_get, sv_mem_delete, sv_mem_search, sv_mem_timeline
-- **Pin / Priority:** sv_mem_pin (action='unpin' to clear)
-- **Knowledge quality:** sv_mem_suggest_topic_key, sv_mem_judge, sv_mem_compact, sv_mem_review, sv_mem_capture_passive, sv_mem_conflicts, sv_mem_stats
-- **Web Ingest:** sv_mem_fetch_reference (fetch clean text from external URLs to save as context)
-- **User intent:** sv_mem_capture_prompt (record what the user asked, recoverable via sv_mem_context)
-- **Maintenance/admin (opt-in):** sv_mem_diagnose, sv_mem_compare, sv_mem_merge_projects, sv_graph_report, sv_graph_viz, sv_graph_merge, sv_graph_surprising_connections — registered only when SV_MEMORY_FULL_TOOLS=1
-
-## Repository Restrictions & Commit Standards:
-
-- **Commit Format:** Always provide commit messages using the Conventional Commits format (e.g., 'feat(scope): description'). Use the project's configured commit language (default: English), unless the project specifies otherwise.
-- **Forbidden Actions:** You MUST NOT run 'git add', 'git commit', or 'git push' commands autonomously. The user must review changes and run these commands manually.
+- **Core tools (default tool_profile=core):** sv_mem_session_start, sv_mem_session_end, sv_mem_context, sv_mem_search, sv_mem_get, sv_mem_save, sv_mem_update, sv_graph_explore, sv_graph_search, sv_graph_diff, sv_spec_list, sv_propose_spec, sv_update_spec, sv_validate_decision, sv_commit_spec.
+- **Extended / Full (tool_profile=standard|full or SV_MEMORY_FULL_TOOLS=1):** sv_graph_query, sv_graph_path, sv_graph_explain, sv_graph_god_nodes, sv_graph_communities, sv_spec_get, sv_mem_stats, sv_mem_timeline, sv_mem_pin, sv_mem_delete, sv_mem_review, sv_mem_compact, sv_mem_conflicts, sv_mem_judge, sv_mem_diagnose, sv_mem_compare, sv_mem_merge_projects, sv_graph_report, sv_graph_viz, sv_graph_merge, sv_graph_surprising_connections.
+- **Commits:** Always propose Conventional Commits in English; NEVER run 'git add', 'git commit', or 'git push' autonomously.
 <!-- SV-MEMORY:END -->
 ```
 
@@ -1146,6 +990,7 @@ sv-memory/
 │       ├── cmd_config.go        # configure get/set/list (viper YAML)
 │       ├── cmd_permissions.go   # permissions list/status/grant/revoke
 │       ├── cmd_hooks.go         # hooks install/uninstall/status
+│       ├── cmd_hooks_agy.go     # native Go Antigravity hook handlers (agy-preinvocation, agy-pretool)
 │       └── cmd_update.go        # self-update command
 ├── internal/
 │   ├── config/                  # App paths, settings parsing, viper config & configure wizard
