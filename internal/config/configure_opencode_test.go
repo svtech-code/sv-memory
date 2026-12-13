@@ -67,7 +67,7 @@ func TestConfigureOpenCodeSupportsJSONCCommentsAndRejectsMalformed(t *testing.T)
 		t.Fatal(err)
 	}
 	var parsed map[string]interface{}
-	if err := json.Unmarshal(raw, &parsed); err != nil {
+	if err = json.Unmarshal(raw, &parsed); err != nil {
 		t.Fatalf("expected valid JSON output: %v", err)
 	}
 	mcpMap, _ := parsed["mcp"].(map[string]interface{})
@@ -81,10 +81,10 @@ func TestConfigureOpenCodeSupportsJSONCCommentsAndRejectsMalformed(t *testing.T)
 	// Malformed JSON must error and NOT overwrite the file.
 	malformedPath := filepath.Join(dir, "bad.json")
 	malformedBody := `{"mcp": { broken`
-	if err := os.WriteFile(malformedPath, []byte(malformedBody), 0644); err != nil {
+	if err = os.WriteFile(malformedPath, []byte(malformedBody), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := configureOpenCode(malformedPath, "/usr/local/bin/sv-memory"); err == nil {
+	if err = configureOpenCode(malformedPath, "/usr/local/bin/sv-memory"); err == nil {
 		t.Fatal("expected error on malformed JSON")
 	}
 	after, err := os.ReadFile(malformedPath)

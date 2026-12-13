@@ -5,6 +5,24 @@ Releases are tagged `vX.Y.Z`; the CI pipeline builds and publishes them automati
 
 ## [Unreleased]
 
+## [v0.31.0] - 2026-12-13
+
+### Changed
+- **Unified global config directory (`~/.config/sv-memory/config.yaml`)**: `LoadGlobalAndLocalConfig` and `WriteConfigKey` now store global settings in `~/.config/sv-memory/config.yaml` alongside `storage.db` (with read-only fallback to legacy `~/.sv-memory/config.yaml`), and `LoadGlobalAndLocalConfig` no longer creates directories on read (`5ce66a9`).
+- **Two-command `configure` / `init` separation (removed `sv-memory setup`)**: removed the redundant `sv-memory setup` CLI command (`5ce66a9`). `sv-memory configure` handles global machine-wide MCP registration and tool permissions, while `sv-memory init` wires only project-local files and warns when global MCP is not yet configured.
+
+### Added
+- **Idempotent global `sv-memory configure` enhancements**: auto-configures Codex (`~/.codex/config.toml`), supports `opencode.jsonc`, makes `claude mcp add` idempotent (remove-and-retry on `"already exists"`), and pre-selects all MCP tool permissions by default (`5ce66a9`).
+- **`sv-memory init --status` & conventions projection**: `init --status` prints the read-only per-agent installation status table, and `init` projects `.sv-memory/conventions.md` for all agents (`5ce66a9`).
+- **`ProjectID` in `sv-memory projects list`**: displays the `ID` column alongside name, counts, and path to simplify cross-machine consolidation (`5ce66a9`).
+
+### Fixed
+- **Safe JSON/JSONC parsing in `configure`**: `readJSONConfig` preserves comments in `opencode.json`/`opencode.jsonc`/Zed and returns an error without overwriting malformed user configs (`5ce66a9`).
+- **Test isolation & lint fixes**: removed accidental `--status` check in `mcpCmd`, resolved `govet` `shadow` issues in `readJSONConfig` and tests, and isolated `HOME`/`USERPROFILE` in `cmd_init_test.go` and config tests for Windows CI and clean local DBs (`163f3e2`).
+
+### Documentation
+- **EN/ES workflow & migration guide**: synced `README`, `AGENT-SETUP`, `getting_started_guide`, and `spect` to the `configure` + `init` workflow and added the cross-machine memory migration guide (`20c3dd2`, `82d8377`).
+
 ## [v0.30.0] - 2026-11-30
 
 ### Added

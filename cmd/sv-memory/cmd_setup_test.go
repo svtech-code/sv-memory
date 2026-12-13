@@ -189,17 +189,17 @@ func TestSetupOptionAStrictProjectOnly(t *testing.T) {
 		t.Fatalf("failed to get cwd: %v", err)
 	}
 	defer os.Chdir(oldCWD)
-	if err := os.Chdir(projDir); err != nil {
+	if err = os.Chdir(projDir); err != nil {
 		t.Fatalf("failed to chdir: %v", err)
 	}
 
-	if err := setupOpenCode(projDir, hook.ModeStrict); err != nil {
+	if err = setupOpenCode(projDir, hook.ModeStrict); err != nil {
 		t.Fatalf("setupOpenCode failed: %v", err)
 	}
-	if err := setupAntigravity(projDir, hook.ModeStrict); err != nil {
+	if err = setupAntigravity(projDir, hook.ModeStrict); err != nil {
 		t.Fatalf("setupAntigravity failed: %v", err)
 	}
-	if err := setupClaudeCode(projDir, "/usr/local/bin/sv-memory", hook.ModeStrict); err != nil {
+	if err = setupClaudeCode(projDir, "/usr/local/bin/sv-memory", hook.ModeStrict); err != nil {
 		t.Fatalf("setupClaudeCode failed: %v", err)
 	}
 
