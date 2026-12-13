@@ -136,22 +136,27 @@ sv-memory init
 > **Optional flags:**
 > - Graph-first (strict) mode is now the **default** on all platforms. The `--strict` flag is accepted for backward compatibility but is redundant. Use `--soft` to opt out and get nudge-only mode instead.
 > - `sv-memory init --agent antigravity`: explicitly targets a specific assistant.
+> - `sv-memory init --status`: read-only per-agent installation status in this project.
 > - `sv-memory init --skip-setup`: initializes DB and graph without touching agent integrations.
-tool permissions) in one command, use `sv-memory setup`:
+
+#### Two-command model: `configure` (global) + `init` (project)
+
+1. **Once per machine:** run `sv-memory configure` to register global MCP servers (`~/.config/opencode/opencode.json` / `.jsonc`, Antigravity `mcp_config.json`, `claude mcp add`, `~/.codex/config.toml`, Zed) and grant global tool permissions.
+2. **Per project:** run `sv-memory init` inside your repository to initialize the graph, project `.sv-memory/conventions.md`, inject `AGENTS.md`, and wire project-local agent files (never modifying `$HOME` configs):
 
 ```bash
 cd /path/to/your-project
-sv-memory setup claude-code   # Claude Code (MCP + PreToolUse & lifecycle hooks + allow-list)
-sv-memory setup opencode      # OpenCode (MCP + SKILL.md + native instructions)
-sv-memory setup cursor        # Cursor (.cursor/mcp.json + .cursorrules)
-sv-memory setup antigravity   # Antigravity CLI (MCP + hooks + allow-list)
-sv-memory setup codex         # Codex (.codex/config.toml + AGENTS.md)
-sv-memory setup pi            # Pi (.pi/mcp.json + AGENTS.md)
-sv-memory setup --all         # every agent
-sv-memory setup               # read-only per-agent status
+sv-memory init --agent claude-code   # Claude Code (hooks + AGENTS.md; .mcp.json if claude CLI absent)
+sv-memory init --agent opencode      # OpenCode (SKILL.md + conventions.md + AGENTS.md)
+sv-memory init --agent cursor        # Cursor (.cursor/mcp.json + .cursorrules)
+sv-memory init --agent antigravity   # Antigravity CLI (.agents/ hooks, skill, rule + AGENTS.md)
+sv-memory init --agent codex         # Codex (.codex/config.toml + AGENTS.md)
+sv-memory init --agent pi            # Pi (.pi/mcp.json + AGENTS.md)
+sv-memory init --all                 # every agent
+sv-memory init --status              # read-only per-agent status
 ```
 
-For Claude Code, `setup claude-code` additionally installs the lifecycle hooks
+For Claude Code, `init --agent claude-code` installs the lifecycle hooks
 (`SessionStart`, `SessionEnd`, `PreCompact`, `SubagentStop`) so the agent is nudged to
 start/end sessions, save a summary right before compaction, and persist subagent findings.
 Antigravity CLI additionally installs a `PreInvocation` hook that deterministically
@@ -160,6 +165,13 @@ nudge (later invocations), so Gemini models use sv-memory without a manual
 `sv_mem_session_start`; it also writes a short always-on rule at
 `.agents/rules/sv-memory.md` to keep the protocol salient.
 See [AGENT-SETUP.md](AGENT-SETUP.md) for the full per-agent guide.
+
+#### Migrating Memories Across Machines
+
+All global state lives in **`~/.config/sv-memory/`** (`storage.db` and `config.yaml`):
+1. Stop running `sv-memory mcp` processes (or copy `storage.db`, `storage.db-wal`, and `storage.db-shm` together, or use `sv-memory export` / `sv-memory import`).
+2. Run `sv-memory configure` once on the new machine to register global MCP servers and permissions.
+3. If your repository path changed on the new machine, run `sv-memory projects list` (which shows each project's `ID`) and consolidate old memories into the new path with `sv-memory projects consolidate <old-id> <new-id>`.
 
 ---
 

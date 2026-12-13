@@ -119,8 +119,9 @@ Desarrollado bajo el ecosistema de **SVTech** como una herramienta gratuita y de
 #### 9. `sv-memory configure`
 
 - Asistente interactivo para configuraciones automáticas/manuales de editores (Cursor, VS Code, Zed) y CLIs (Claude Code, OpenCode, Codex, Antigravity, Pi).
-- **Fase 4 (Permisos MCP):** Lista las 42 herramientas MCP de sv-memory con descripciones y otorga las entradas de allow-list seleccionadas a las plataformas con allow-list elegidas previamente (Antigravity CLI, Claude Code).
-- **Subcomandos** para leer/escribir configuración (YAML, global `~/.sv-memory/config.yaml` o local `.sv-memory/config.yaml`):
+- **Fase 4 (Permisos MCP):** Lista las 42 herramientas MCP de sv-memory con descripciones (preseleccionadas por defecto) y otorga las entradas de allow-list seleccionadas a las plataformas con allow-list elegidas previamente (Antigravity CLI, Claude Code).
+- **Idempotencia y seguridad:** Parsea JSON/JSONC de forma segura (soporta `opencode.jsonc` y comentarios en Zed; devuelve error sin sobrescribir JSON malformado), soporta `~/.codex/config.toml` de Codex y hace idempotente `claude mcp add`.
+- **Subcomandos** para leer/escribir configuración (YAML, global `~/.config/sv-memory/config.yaml` con fallback de solo lectura a `~/.sv-memory/config.yaml`, o local `.sv-memory/config.yaml`):
   - `sv-memory configure get <key>`: imprime un único valor de configuración.
   - `sv-memory configure set <key> <value> [--local]`: escribe un valor de forma global (por defecto) o local al proyecto.
   - `sv-memory configure list`: imprime todos los valores de configuración activos (`default_db_path`, `git_sync_enabled`, `conflict_threshold`, `default_review_limit`, `auto_compaction_enabled`, `compaction_interval_minutes`, `max_response_tokens`, `max_field_chars`, `search_expand_chars`, `timeline_why_chars`, `bundle_why_chars`, `context_pack_max_memories`, `graph_boost`, `prune_stale_days`, `autoboot_mode`, `tool_profile`).
@@ -133,22 +134,7 @@ Desarrollado bajo el ecosistema de **SVTech** como una herramienta gratuita y de
 - `status [--platform <p>]`: reporta herramientas otorgadas vs faltantes por plataforma.
 - OpenCode y Codex usan aprobación interactiva y se omiten (sin allow-list estática).
 
-#### 11. `sv-memory setup [agente]`
-
-- Integración de un solo comando que replica `engram setup <agent>`: configura el servidor MCP, hooks/skills, inyección de protocolo (`AGENTS.md` / `.cursorrules`) y permisos de herramientas MCP para un agente.
-- Agentes soportados: `claude-code`, `opencode`, `cursor`, `antigravity`, `codex`, `pi`.
-- `sv-memory setup` (sin argumentos): solo lectura — imprime el estado de instalación por agente.
-- `sv-memory setup <agente>`: instala el agente de extremo a extremo (idempotente).
-- `--all`: instala todos los agentes soportados.
-- `--strict`: instala hooks estrictos (Antigravity bloquea la primera lectura cruda de cada conversación con una decisión JSON `deny` + motivo graph-first; Claude Code es solo nudge).
-- **Claude Code:** escribe un `.mcp.json` local del proyecto cuando el CLI `claude` no está, instala hooks `PreToolUse` + ciclo de vida (`SessionStart`, `SessionEnd`, `PreCompact`, `SubagentStop`) en `.claude/hooks/` y los registra en `.claude/settings.json`, inyecta el protocolo en `AGENTS.md` y concede el allow-list de 42 herramientas en `~/.claude/settings.json`.
-- **OpenCode:** registra el servidor MCP en `opencode.json`, proyecta `.sv-memory/conventions.md` y lo registra en `opencode.json` (`instructions`) para convenciones Turn-0, instala `SKILL.md` e inyecta el protocolo en `AGENTS.md`. OpenCode inyecta de forma nativa el campo `instructions` del servidor MCP en el system prompt; no se instala ningún plugin TypeScript.
-- **Cursor:** escribe `.cursor/mcp.json` e inyecta `.cursorrules`.
-- **Antigravity CLI:** registra el servidor MCP, instala los hooks de `.agents/hooks.json` (subcomandos Go nativos `sv-memory hooks agy-pretool` + `sv-memory hooks agy-preinvocation` de auto-boot/nudge), escribe la skill nativa (`.agents/skills/sv-memory/SKILL.md`) y una regla corta always-on (`.agents/rules/sv-memory.md`), inyecta `AGENTS.md` y concede el allow-list de 42 herramientas.
-- **Codex:** escribe el bloque `[mcp_servers.sv-memory]` en el `.codex/config.toml` del proyecto e inyecta `AGENTS.md`. Codex lee las `instructions` MCP de forma nativa — sin hook.
-- **Pi:** escribe `.pi/mcp.json` e inyecta `AGENTS.md`. Pi lee `AGENTS.md` y la config `mcpServers` de forma nativa.
-
-#### 12. `sv-memory hooks`
+#### 11. `sv-memory hooks`
 
 - `install [--strict] [--context-injection] [--platform <p>]`: instala hooks PreToolUse (`.claude/hooks/` en Claude Code; `.agents/hooks.json` invocando los subcomandos Go nativos `sv-memory hooks agy-pretool` y `sv-memory hooks agy-preinvocation` en Antigravity, con matcher `read_file|view_file|grep_search|list_dir`). En Claude Code también instala los hooks de ciclo de vida (`SessionStart`, `SessionEnd`, `PreCompact`, `SubagentStop`) en `.claude/hooks/` y los registra en `.claude/settings.json` en el formato oficial de arrays. `--strict` bloquea la primera lectura raw de cada conversación (Antigravity devuelve una decisión JSON `deny` con el motivo graph-first). Plataforma por defecto: todas (`claude-code`, `codex`, `antigravity`, `opencode`).
 - **Inyección silenciosa de contexto (`--context-injection`, opt-in, default off):** cuando se habilita, el hook PreToolUse de Claude Code llama `sv-memory context <file>` en la primera `Read` de cada archivo e inyecta el context pack compacto grafo+memorias (título + `why` truncado, acotado a 3 memorias) como `additionalContext`. La salida se cachea por archivo para la sesión y está acotada en tiempo (2s, timeout portable); el hook siempre sale con `exit 0` (fail-open) de modo que un binario o `.sv-memory` ausente nunca rompe la llamada. Se activa mediante el marcador `.sv-memory/context-injection-enabled` creado por el flag. Antigravity, Codex y OpenCode no soportan inyección por `additionalContext`: Codex y OpenCode mantienen el mecanismo de nudge/skill (además de `.sv-memory/conventions.md` en OpenCode), mientras que Antigravity usa su hook `PreInvocation` nativo en Go (`injectSteps`/`systemMessage`) para auto-iniciar la sesión de forma determinista e inyectar contexto/convenciones incluso cuando ya existe una sesión activa previa.
@@ -156,7 +142,7 @@ Desarrollado bajo el ecosistema de **SVTech** como una herramienta gratuita y de
 - `uninstall [--context-injection] [--platform <p>]`: elimina los hooks (y el marcador de inyección cuando se pasa `--context-injection`).
 - `status`: reporta qué plataformas tienen hooks instalados y si la inyección silenciosa está habilitada.
 
-#### 13. `sv-memory obsidian-export [-o output-dir]`
+#### 12. `sv-memory obsidian-export [-o output-dir]`
 
 - Exporta todas las memorias del proyecto a archivos Markdown dentro de la carpeta de destino (por defecto `.obsidian-sv-memory`) estructurados como una bóveda de Obsidian.
 

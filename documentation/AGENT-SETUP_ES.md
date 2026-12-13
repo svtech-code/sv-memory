@@ -1,64 +1,69 @@
 # Configuración de Agentes
 
-Conecta sv-memory a tu asistente de IA. El comando unificado `sv-memory setup <agente>`
-configura todo en un solo paso — configuración del servidor MCP, hooks/skills/plugins,
-inyección de protocolo (`AGENTS.md`) y permisos de herramientas MCP — replicando el estilo
-de integración de un solo comando de Engram (`engram setup`).
+Conecta sv-memory a tu asistente de IA usando dos comandos claramente separados:
+
+1. **`sv-memory configure`** *(una vez por equipo)* — registra el servidor MCP de forma global (`~/.config/opencode/opencode.json` / `.jsonc`, `mcp_config.json` de Antigravity, `claude mcp add`, `~/.codex/config.toml`, Zed) y otorga los permisos globales de herramientas MCP (`~/.claude/settings.json`, `~/.gemini/antigravity-cli/settings.json`).
+2. **`sv-memory init`** *(por proyecto)* — inicializa el repositorio (registro SQLite, grafo de código, `.sv-memory/conventions.md`, `AGENTS.md`, hook de Git) y cablea los archivos locales del proyecto sin tocar configuraciones globales de `$HOME` (avisa si falta el MCP global).
 
 ## Agentes soportados
 
-| Agente          | Comando                      | Qué se instala                                                                                   |
-| :-------------- | :--------------------------- | :----------------------------------------------------------------------------------------------- |
-| Claude Code     | `sv-memory setup claude-code` | Config MCP, hooks `PreToolUse` + ciclo de vida (`SessionStart`, `SessionEnd`, `PreCompact`, `SubagentStop`), protocolo en `AGENTS.md`, allow-list de las 42 herramientas |
-| OpenCode        | `sv-memory setup opencode`    | Config MCP, skill `SKILL.md`, inyección de `instructions` MCP, protocolo en `AGENTS.md` |
-| Cursor          | `sv-memory setup cursor`      | Config MCP `.cursor/mcp.json`, inyección de protocolo en `.cursorrules` |
-| Antigravity CLI | `sv-memory setup antigravity` | Config MCP, skill nativa (`.agents/skills/sv-memory/SKILL.md`), hooks `PreToolUse` (soft/strict), protocolo en `AGENTS.md`, allow-list de las 42 herramientas |
-| Codex           | `sv-memory setup codex`       | Config MCP `.codex/config.toml`, protocolo en `AGENTS.md`, `instructions` MCP nativas |
-| Pi              | `sv-memory setup pi`          | Config MCP `.pi/mcp.json`, protocolo en `AGENTS.md` (Pi lee AGENTS.md nativamente) |
+| Agente          | Comando en proyecto              | Qué se instala (global vía `configure` + proyecto vía `init`)                                    |
+| :-------------- | :------------------------------- | :----------------------------------------------------------------------------------------------- |
+| Claude Code     | `sv-memory init --agent claude-code` | Global: `claude mcp add` + allow-list en `~/.claude/settings.json` (`configure`). Proyecto: hooks `PreToolUse` + ciclo de vida, `AGENTS.md` (`.mcp.json` si falta el CLI `claude`). |
+| OpenCode        | `sv-memory init --agent opencode`    | Global: `opencode.json` / `opencode.jsonc` MCP + `instructions` (`configure`). Proyecto: `SKILL.md`, `.sv-memory/conventions.md`, `AGENTS.md`. |
+| Cursor          | `sv-memory init --agent cursor`      | Config MCP `.cursor/mcp.json`, inyección de protocolo en `.cursorrules` |
+| Antigravity CLI | `sv-memory init --agent antigravity` | Global: `mcp_config.json` + allow-list (`configure`). Proyecto: skill nativa, hooks `PreToolUse` + `PreInvocation`, regla, `AGENTS.md`. |
+| Codex           | `sv-memory init --agent codex`       | Global: `~/.codex/config.toml` (`configure`). Proyecto: `.codex/config.toml`, `AGENTS.md`, `instructions` MCP nativas. |
+| Pi              | `sv-memory init --agent pi`          | Config MCP `.pi/mcp.json`, protocolo en `AGENTS.md` (Pi lee AGENTS.md nativamente) |
 | Git             | `sv-memory hooks install --platform git` | Hook `.git/hooks/post-commit` para captura pasiva automática de commits |
 
 ## Inicio rápido
 
 ```bash
+# 1. Una vez por equipo: registra el servidor MCP global + permisos
+sv-memory configure
+
+# 2. Por proyecto: inicializa el repositorio + cablea los agentes del proyecto
 cd /ruta/a/tu-proyecto
 sv-memory init                # inicialización interactiva (pregunta asistentes, instala hook post-commit de Git)
 sv-memory init --agent antigravity # inicializa y configura un agente específico directamente
 sv-memory init --agents claude-code,cursor # inicializa y configura múltiples agentes
 sv-memory init --all          # inicializa y configura todos los agentes sin preguntar
-sv-memory setup claude-code   # configura un agente posteriormente
-sv-memory setup               # muestra el estado de instalación por asistente y Git
+sv-memory init --status       # muestra el estado de instalación por asistente y Git (solo lectura)
 sv-memory hooks status        # muestra el estado de hooks PreToolUse, skills y MCP
 ```
 
-`sv-memory setup` sin argumentos es de solo lectura: imprime el estado de instalación de
-cada agente soportado y Git. `setup <agente>` es idempotente — repetirlo refresca la config sin
-duplicar entradas. Después de instalar, **reinicia tu asistente** para que cargue la config
-MCP y los hooks.
+`sv-memory init --status` es de solo lectura: imprime el estado de instalación de
+cada agente soportado y Git. `sv-memory init` es idempotente — repetirlo refresca la config
+del proyecto sin duplicar entradas ni tocar archivos globales en `$HOME`. Después de instalar,
+**reinicia tu asistente** para que cargue la config MCP y los hooks.
 
 ### Flags de Init
 
 - `--agent <nombre>`: configura únicamente el asistente especificado durante init (ej. `antigravity`, `claude-code`).
 - `--agents <a,b,c>`: lista separada por comas de asistentes a configurar durante init.
 - `--all`: configura todos los asistentes soportados sin menú interactivo.
+- `--status`: muestra el estado de instalación por asistente y Git en este proyecto (solo lectura).
 - `--skip-setup`: inicializa base de datos, reglas y hook de Git, omitiendo la configuración de asistentes.
 - `--soft`: desactivar el modo graph-first (estricto) por defecto y usar solo-nudge (`--strict` se acepta por compatibilidad pero es redundante ya que graph-first ahora es el defecto en todas las plataformas).
 
 ## Actualizar sv-memory (post-actualización)
 
-`sv-memory update` reemplaza el binario de forma atómica. Para refrescar skills, hooks, reglas de protocolo y otorgar permisos a nuevas herramientas MCP en tus proyectos existentes, simplemente ejecuta `sv-memory init` dentro de cada proyecto:
+`sv-memory update` reemplaza el binario de forma atómica. Para refrescar permisos globales/MCP y actualizar skills, hooks y reglas de protocolo en tus proyectos existentes:
 
 ```bash
 sv-memory update                # 1. reemplaza el binario
+sv-memory configure             # 2. actualiza MCP global + permisos de nuevas herramientas
 cd /ruta/a/tu-proyecto
-sv-memory init                  # 2. auto-reconcilia skills, hooks, AGENTS.md y permisos MCP
+sv-memory init                  # 3. auto-reconcilia skills, hooks, conventions.md y AGENTS.md del proyecto
 ```
 
-Por qué el paso 2 es recomendado:
-- `sv-memory init` re-escanea las herramientas actuales y **concede cualquier nueva herramienta MCP** en las listas de permisos (`~/.claude/settings.json`, `opencode.json`, `.cursor/mcp.json`, `mcp_config.json` de Antigravity).
-- **Re-inyecta el protocolo** (`AGENTS.md` / `.cursorrules`) y refresca las skills (`.agents/skills/sv-memory/SKILL.md`, `SKILL.md` de OpenCode), asegurando que las instrucciones del agente coincidan con la versión actualizada.
-- Es **idempotente y no destructivo** — detecta los asistentes configurados y actualiza solo lo necesario.
+Por qué los pasos 2 y 3 son recomendados:
+- `sv-memory configure` re-escanea las herramientas actuales y **concede cualquier nueva herramienta MCP** en las listas de permisos globales (`~/.claude/settings.json`, `~/.gemini/antigravity-cli/settings.json`) de forma idempotente.
+- `sv-memory init` **re-inyecta el protocolo** (`AGENTS.md` / `.cursorrules`), proyecta `.sv-memory/conventions.md` y refresca las skills (`.agents/skills/sv-memory/SKILL.md`, `SKILL.md` de OpenCode), asegurando que las instrucciones del agente coincidan con la versión actualizada.
+- Ambos comandos son **idempotentes y no destructivos** — preservan la configuración existente del usuario y nunca sobrescriben archivos JSON malformados.
 
-Luego reinicia tu asistente para que recargue la configuración MCP y las nuevas herramientas. Verifica con `sv-memory version` y `sv-memory setup` (tabla de estado de solo lectura).
+Luego reinicia tu asistente para que recargue la configuración MCP y las nuevas herramientas. Verifica con `sv-memory version` y `sv-memory init --status` (tabla de estado de solo lectura).
 
 ## Recordar las convenciones del proyecto
 
@@ -99,7 +104,7 @@ buscables:
 - **Config MCP:** si el CLI `claude` está en tu PATH, ejecuta el comando impreso
   `claude mcp add sv-memory ...` para registrar el servidor en el ámbito de usuario. En caso
   contrario se escribe un `.mcp.json` local del proyecto que Claude Code detecta solo.
-- **Hooks:** `sv-memory setup claude-code` instala seis scripts bajo `.claude/hooks/` y los
+- **Hooks:** `sv-memory init --agent claude-code` instala seis scripts bajo `.claude/hooks/` y los
   registra en `.claude/settings.json`:
   - `PreToolUse` (matcher `Read|Glob|Grep`) — sugiere al agente consultar memoria/grafo antes
     de leer archivos. Con la inyección silenciosa de contexto opt-in
@@ -129,9 +134,9 @@ buscables:
   exploración graph-first, spec cycle, topic keys, tabla de cuándo guardar, y mantenimiento.
 - **Instrucciones MCP y convenciones Turn-0 (nativas):** OpenCode (V1 y V2) inyecta
   automáticamente el campo compacto `instructions` del servidor MCP (≤ 480 caracteres) en el
-  system prompt. Además, `sv-memory setup opencode` proyecta las memorias fijadas y los
-  estándares principales en `.sv-memory/conventions.md` y lo registra en `opencode.json`
-  (`instructions`) para cargar las convenciones en el Turno 0. No se instala ningún plugin TypeScript.
+  system prompt. Además, `sv-memory init` proyecta las memorias fijadas y los
+  estándares principales en `.sv-memory/conventions.md`, y `sv-memory configure` lo registra en
+  `opencode.json` / `opencode.jsonc` (`instructions`) para cargar las convenciones en el Turno 0. No se instala ningún plugin TypeScript.
 - **Protocolo:** las reglas sv-memory se inyectan en `AGENTS.md`.
 - **Superficie de tools curada (`tool_profile`):** el servidor MCP define **42 herramientas en
   total** y usa por defecto `tool_profile: core` (**15 herramientas esenciales**) para reducir
@@ -199,7 +204,7 @@ restaurar el contexto aunque se pierda la ventana de trabajo.
 ## Estado y desinstalación
 
 ```bash
-sv-memory setup                 # estado de instalación por agente
+sv-memory init --status          # estado de instalación por agente
 sv-memory hooks status          # estado de hooks + inyección de contexto
 sv-memory hooks uninstall       # elimina hooks/skills/plugins
 sv-memory permissions revoke    # elimina el allow-list de herramientas MCP

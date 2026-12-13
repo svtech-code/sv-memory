@@ -164,29 +164,35 @@ Existen dos modos:
 
 > **Por proyecto:** Repite este comando en cada repositorio donde trabajes con IA. Las plataformas soportadas son `claude-code`, `codex`, `antigravity` y `opencode` (omite `--platform` para instalarlo en todas).
 
-#### Integración de un solo comando: `sv-memory setup <agente>`
+#### Modelo de dos comandos: `configure` (global) + `init` (proyecto)
 
-Para dejar un agente completamente configurado (config MCP + hooks/skills/plugins +
-inyección de protocolo + permisos de herramientas) en un solo comando, usa
-`sv-memory setup`:
+1. **Una vez por equipo:** ejecuta `sv-memory configure` para registrar los servidores MCP globales (`~/.config/opencode/opencode.json` / `.jsonc`, `mcp_config.json` de Antigravity, `claude mcp add`, `~/.codex/config.toml`, Zed) y otorgar permisos globales de herramientas.
+2. **Por proyecto:** ejecuta `sv-memory init` dentro de tu repositorio para inicializar el grafo, proyectar `.sv-memory/conventions.md`, inyectar `AGENTS.md` y cablear los archivos locales del proyecto (sin modificar archivos globales en `$HOME`):
 
 ```bash
 cd /ruta/a/tu-proyecto
-sv-memory setup claude-code   # Claude Code (MCP + hooks PreToolUse y de ciclo de vida + allow-list)
-sv-memory setup opencode      # OpenCode (MCP + SKILL.md + instructions nativas)
-sv-memory setup cursor        # Cursor (.cursor/mcp.json + .cursorrules)
-sv-memory setup antigravity   # Antigravity CLI (MCP + hooks + allow-list)
-sv-memory setup codex         # Codex (.codex/config.toml + AGENTS.md)
-sv-memory setup pi            # Pi (.pi/mcp.json + AGENTS.md)
-sv-memory setup --all         # todos los agentes
-sv-memory setup               # estado por agente (solo lectura)
+sv-memory init --agent claude-code   # Claude Code (hooks + AGENTS.md; .mcp.json si falta el CLI claude)
+sv-memory init --agent opencode      # OpenCode (SKILL.md + conventions.md + AGENTS.md)
+sv-memory init --agent cursor        # Cursor (.cursor/mcp.json + .cursorrules)
+sv-memory init --agent antigravity   # Antigravity CLI (.agents/ hooks, skill, rule + AGENTS.md)
+sv-memory init --agent codex         # Codex (.codex/config.toml + AGENTS.md)
+sv-memory init --agent pi            # Pi (.pi/mcp.json + AGENTS.md)
+sv-memory init --all                 # todos los agentes
+sv-memory init --status              # estado por agente (solo lectura)
 ```
 
-Para Claude Code, `setup claude-code` instala además los hooks de ciclo de vida
+Para Claude Code, `init --agent claude-code` instala además los hooks de ciclo de vida
 (`SessionStart`, `SessionEnd`, `PreCompact`, `SubagentStop`) para que el agente recuerde
 iniciar/cerrar sesiones, guardar un resumen justo antes de la compactación y persistir
 hallazgos de subagentes. Consulta [AGENT-SETUP_ES.md](AGENT-SETUP_ES.md) para la guía
 completa por agente.
+
+#### Migración de memorias entre equipos
+
+Todo el estado global vive en **`~/.config/sv-memory/`** (`storage.db` y `config.yaml`):
+1. Cierra procesos `sv-memory mcp` activos antes de copiar (o copia `storage.db`, `storage.db-wal` y `storage.db-shm` juntos, o usa `sv-memory export` / `sv-memory import`).
+2. Ejecuta `sv-memory configure` una vez en el equipo nuevo para registrar los MCP globales y permisos.
+3. Si la ruta del repositorio cambió en el nuevo equipo, ejecuta `sv-memory projects list` (muestra el `ID` de cada proyecto) y fusiona las memorias antiguas hacia la nueva ruta con `sv-memory projects consolidate <id-viejo> <id-nuevo>`.
 
 ---
 
