@@ -176,34 +176,43 @@ func TestSetupAntigravityWritesHooksAndSkill(t *testing.T) {
 	}
 }
 
-// TestAutoWireProjectAgentsFreshAndExisting verifies autoWireProjectAgents behavior
-// for both fresh projects (wires all) and existing projects (wires installed).
-func TestAutoWireProjectAgentsFreshAndExisting(t *testing.T) {
-	tempDir := t.TempDir()
+// TestSetupOptionAStrictProjectOnly verifies that project wiring for opencode,
+// antigravity, and claude-code never creates or modifies global HOME configs.
+func TestSetupOptionAStrictProjectOnly(t *testing.T) {
+	fakeHome := t.TempDir()
+	t.Setenv("HOME", fakeHome)
+	projDir := t.TempDir()
 
 	oldCWD, err := os.Getwd()
 	if err != nil {
 		t.Fatalf("failed to get cwd: %v", err)
 	}
 	defer os.Chdir(oldCWD)
-	if err := os.Chdir(tempDir); err != nil {
+	if err := os.Chdir(projDir); err != nil {
 		t.Fatalf("failed to chdir: %v", err)
 	}
 
-	// 1. Fresh project: wire explicit agent first
-	if err := autoWireProjectAgents(tempDir, hook.ModeSoft, "antigravity"); err != nil {
-		t.Fatalf("autoWireProjectAgents explicit failed: %v", err)
+	if err := setupOpenCode(projDir, hook.ModeStrict); err != nil {
+		t.Fatalf("setupOpenCode failed: %v", err)
 	}
-	if !statusAntigravity(tempDir) {
-		t.Error("expected antigravity to be installed")
+	if err := setupAntigravity(projDir, hook.ModeStrict); err != nil {
+		t.Fatalf("setupAntigravity failed: %v", err)
+	}
+	if err := setupClaudeCode(projDir, "/usr/local/bin/sv-memory", hook.ModeStrict); err != nil {
+		t.Fatalf("setupClaudeCode failed: %v", err)
 	}
 
-	// 2. Existing project with only Antigravity installed: auto-wire without arg reconciles Antigravity
-	if err := autoWireProjectAgents(tempDir, hook.ModeSoft, ""); err != nil {
-		t.Fatalf("autoWireProjectAgents reconcile failed: %v", err)
+	forbiddenGlobal := []string{
+		filepath.Join(fakeHome, ".config", "opencode", "opencode.json"),
+		filepath.Join(fakeHome, ".gemini", "config", "mcp_config.json"),
+		filepath.Join(fakeHome, ".gemini", "antigravity-cli", "settings.json"),
+		filepath.Join(fakeHome, ".claude", "settings.json"),
+		filepath.Join(fakeHome, ".sv-memory"),
 	}
-	if !statusAntigravity(tempDir) {
-		t.Error("expected antigravity to still be installed")
+	for _, p := range forbiddenGlobal {
+		if fileExists(p) {
+			t.Errorf("Option A violation: project wiring created global path %s", p)
+		}
 	}
 }
 

@@ -19,6 +19,34 @@ type TargetTool struct {
 	ConfigPath string
 }
 
+// readJSONConfig reads a JSON (or JSONC when allowComments is true) file into
+// a map. Missing or empty files return an empty map. Malformed JSON returns an
+// error so callers never overwrite a user's existing configuration.
+func readJSONConfig(configPath string, allowComments bool) (map[string]interface{}, error) {
+	content, err := os.ReadFile(configPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return make(map[string]interface{}), nil
+		}
+		return nil, err
+	}
+	raw := string(content)
+	if allowComments {
+		raw = stripComments(raw)
+	}
+	if strings.TrimSpace(raw) == "" {
+		return make(map[string]interface{}), nil
+	}
+	var data map[string]interface{}
+	if err := json.Unmarshal([]byte(raw), &data); err != nil {
+		return nil, fmt.Errorf("failed to parse %s: %w", configPath, err)
+	}
+	if data == nil {
+		data = make(map[string]interface{})
+	}
+	return data, nil
+}
+
 // writeMCPServersFile merges the sv-memory entry into a JSON file whose shape
 // is { "mcpServers": { <name>: {command, args} } }. Existing servers are
 // preserved. Used by configureClaude, configureCursor, and configurePi.
@@ -28,17 +56,9 @@ func writeMCPServersFile(configPath string, execPath string) error {
 		return err
 	}
 
-	var data map[string]interface{}
-	if _, err := os.Stat(configPath); err == nil {
-		content, err := os.ReadFile(configPath)
-		if err != nil {
-			return err
-		}
-		_ = json.Unmarshal(content, &data)
-	}
-
-	if data == nil {
-		data = make(map[string]interface{})
+	data, err := readJSONConfig(configPath, false)
+	if err != nil {
+		return err
 	}
 
 	mcpServersRaw, exists := data["mcpServers"]
@@ -103,9 +123,33 @@ func ConfigureCodex(projPath string, execPath string) (string, error) {
 // WriteJSONMCPServers writes the sv-memory entry into any JSON file shaped
 // { "mcpServers": {...} } (project .mcp.json for Claude Code, etc.),
 // preserving existing servers. It is the public counterpart of the unexported
-// writeMCPServersFile helper, used by the unified `sv-memory setup` command.
+// writeMCPServersFile helper.
 func WriteJSONMCPServers(configPath string, execPath string) error {
 	return writeMCPServersFile(configPath, execPath)
+}
+
+// IsGlobalMCPConfigured checks whether sv-memory is registered in the given
+// tool's global MCP configuration file and returns the resolved config path.
+func IsGlobalMCPConfigured(toolID string) (bool, string) {
+	var path string
+	switch toolID {
+	case "opencode", "antigravity", "codex":
+		path = resolveConfigPath(toolID)
+	case "claude-code":
+		if home, err := os.UserHomeDir(); err == nil {
+			path = filepath.Join(home, ".claude.json")
+		}
+	default:
+		return false, ""
+	}
+	if path == "" {
+		return false, ""
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false, path
+	}
+	return strings.Contains(string(b), "sv-memory"), path
 }
 func resolveConfigPath(toolID string) string {
 	home, _ := os.UserHomeDir()
@@ -120,6 +164,11 @@ func resolveConfigPath(toolID string) string {
 	case "opencode":
 		candidates = []string{
 			filepath.Join(home, ".config", "opencode", "opencode.json"),
+			filepath.Join(home, ".config", "opencode", "opencode.jsonc"),
+		}
+	case "codex":
+		candidates = []string{
+			filepath.Join(home, ".codex", "config.toml"),
 		}
 	case "antigravity":
 		candidates = []string{
@@ -169,7 +218,7 @@ func GetPredefinedCLIs() []TargetTool {
 		{Name: "Claude Code", Type: "cli", ID: "claude-code", Auto: true},
 		{Name: "OpenCode", Type: "cli", ID: "opencode", Auto: true, ConfigPath: resolveConfigPath("opencode")},
 		{Name: "Antigravity CLI (agy)", Type: "cli", ID: "antigravity", Auto: true, ConfigPath: resolveConfigPath("antigravity")},
-		{Name: "Codex", Type: "cli", ID: "codex", Auto: false},
+		{Name: "Codex", Type: "cli", ID: "codex", Auto: true, ConfigPath: resolveConfigPath("codex")},
 		{Name: "Pi", Type: "cli", ID: "pi", Auto: false},
 	}
 }
@@ -197,9 +246,9 @@ func manualTargetInstructions(toolID, execPath string) string {
 	case "vscode":
 		return fmt.Sprintf("Open the MCP plugin configuration you use (e.g. Cline or Roo Code):\n      * Add a new server with the Command: %s\n      * With the Arguments: [\"mcp\"]", execPath)
 	case "pi":
-		return "Run 'sv-memory setup pi' in the project to write the .pi/mcp.json MCP config and inject AGENTS.md."
+		return "Run 'sv-memory init --agent pi' in the project to write the .pi/mcp.json MCP config and inject AGENTS.md."
 	case "codex":
-		return "Run 'sv-memory setup codex' in the project to write the .codex/config.toml MCP config and inject AGENTS.md."
+		return "Run 'sv-memory init --agent codex' in the project to write the .codex/config.toml MCP config and inject AGENTS.md."
 	default:
 		return "Manual configuration required in your editor."
 	}
@@ -214,6 +263,8 @@ func autoConfigureTarget(tool TargetTool, execPath string) (bool, string, error)
 		return configuredResult(configureClaude(tool.ConfigPath, execPath), tool.ConfigPath)
 	case "opencode":
 		return configuredResult(configureOpenCode(tool.ConfigPath, execPath), tool.ConfigPath)
+	case "codex":
+		return configuredResult(configureCodex(tool.ConfigPath, execPath), tool.ConfigPath)
 	case "claude-code":
 		return configureClaudeCodeCLI(execPath)
 	default:
@@ -238,6 +289,12 @@ func configureClaudeCodeCLI(execPath string) (bool, string, error) {
 
 	cmd := exec.Command("claude", "mcp", "add", "sv-memory", "--scope", "user", "--transport", "stdio", "--", execPath, "mcp")
 	output, err := cmd.CombinedOutput()
+	if err != nil && strings.Contains(strings.ToLower(string(output)), "already exists") {
+		rmCmd := exec.Command("claude", "mcp", "remove", "sv-memory", "--scope", "user")
+		_, _ = rmCmd.CombinedOutput()
+		cmd = exec.Command("claude", "mcp", "add", "sv-memory", "--scope", "user", "--transport", "stdio", "--", execPath, "mcp")
+		output, err = cmd.CombinedOutput()
+	}
 	if err != nil {
 		return false, "", fmt.Errorf("failed executing claude command (%s): %w", string(output), err)
 	}
@@ -254,19 +311,9 @@ func configureZed(configPath string, execPath string) error {
 		return err
 	}
 
-	var data map[string]interface{}
-	if _, err := os.Stat(configPath); err == nil {
-		content, err := os.ReadFile(configPath)
-		if err != nil {
-			return err
-		}
-
-		cleanContent := stripComments(string(content))
-		_ = json.Unmarshal([]byte(cleanContent), &data)
-	}
-
-	if data == nil {
-		data = make(map[string]interface{})
+	data, err := readJSONConfig(configPath, true)
+	if err != nil {
+		return err
 	}
 
 	mcpServersRaw, exists := data["mcp_servers"]
@@ -389,17 +436,9 @@ func configureOpenCode(configPath string, execPath string) error {
 		return err
 	}
 
-	var data map[string]interface{}
-	if _, err := os.Stat(configPath); err == nil {
-		content, err := os.ReadFile(configPath)
-		if err != nil {
-			return err
-		}
-		_ = json.Unmarshal(content, &data)
-	}
-
-	if data == nil {
-		data = make(map[string]interface{})
+	data, err := readJSONConfig(configPath, true)
+	if err != nil {
+		return err
 	}
 
 	mcpRaw, exists := data["mcp"]

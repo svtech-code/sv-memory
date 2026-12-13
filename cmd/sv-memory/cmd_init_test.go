@@ -15,6 +15,7 @@ func resetInitFlags() {
 	_ = initCmd.Flags().Set("agent", "")
 	_ = initCmd.Flags().Set("agents", "")
 	_ = initCmd.Flags().Set("all", "false")
+	_ = initCmd.Flags().Set("status", "false")
 }
 
 // TestInitWithGitHook verifies that running init on a directory containing .git
@@ -178,5 +179,30 @@ func TestInitReconcilesExistingAgents(t *testing.T) {
 	}
 	if statusClaudeCode(tempDir) || statusCursor(tempDir) || statusPi(tempDir) {
 		t.Error("expected unconfigured agents not to be installed")
+	}
+}
+
+func TestInitStatusFlagAndSetupRemoved(t *testing.T) {
+	tempDir := t.TempDir()
+
+	oldCWD, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("failed to get cwd: %v", err)
+	}
+	defer os.Chdir(oldCWD)
+	if err = os.Chdir(tempDir); err != nil {
+		t.Fatalf("failed to chdir: %v", err)
+	}
+
+	resetInitFlags()
+	rootCmd.SetArgs([]string{"init", "--status"})
+	if err = rootCmd.Execute(); err != nil {
+		t.Fatalf("init --status failed: %v", err)
+	}
+
+	for _, c := range rootCmd.Commands() {
+		if c.Name() == "setup" {
+			t.Fatal("expected 'setup' subcommand to be removed from rootCmd")
+		}
 	}
 }

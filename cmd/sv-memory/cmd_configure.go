@@ -187,7 +187,7 @@ var configureCmd = &cobra.Command{
 				toolNames[i] = t.Name
 			}
 
-			var selectedPerms []string
+			selectedPerms := append([]string(nil), toolNames...)
 			permOptions := huh.NewOptions(toolNames...)
 			form2 := huh.NewForm(
 				huh.NewGroup(

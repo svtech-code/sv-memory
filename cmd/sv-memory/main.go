@@ -106,7 +106,6 @@ func registerCoreCommands() {
 	rootCmd.AddCommand(projectsCmd)
 	rootCmd.AddCommand(graphCmd)
 	rootCmd.AddCommand(contextCmd)
-	rootCmd.AddCommand(setupCmd)
 	rootCmd.AddCommand(captureCmd)
 	rootCmd.AddCommand(sessionCmd)
 	captureCmd.AddCommand(capturePromptCmd)

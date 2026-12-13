@@ -5,22 +5,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strings"
-
-	"github.com/spf13/cobra"
 
 	"github.com/svtech-code/sv-memory/internal/config"
 	"github.com/svtech-code/sv-memory/internal/db"
 	"github.com/svtech-code/sv-memory/internal/hook"
-	"github.com/svtech-code/sv-memory/internal/mcp"
 	"github.com/svtech-code/sv-memory/internal/memory"
-	"github.com/svtech-code/sv-memory/internal/perm"
 	"github.com/svtech-code/sv-memory/internal/protocol"
 )
 
-// setupAgents lists every agent the unified `setup` command supports, matching
-// Engram's `engram setup <agent>` integration surface.
+// setupAgents lists every agent supported by `sv-memory init` project wiring.
 var setupAgents = []string{"claude-code", "opencode", "cursor", "antigravity", "codex", "pi"}
 
 // installedAgents detects which supported agents are already configured in cwd.
@@ -47,22 +41,8 @@ func installedAgents(cwd string) []string {
 	return installed
 }
 
-// autoWireProjectAgents reconciles agents already configured in the given directory,
-// or sets up the explicitly requested agent.
-func autoWireProjectAgents(cwd string, mode hook.Mode, requestedAgent string) error {
-	if requestedAgent != "" {
-		return setupAgentWiringMode(requestedAgent, mode)
-	}
-
-	installed := installedAgents(cwd)
-	if len(installed) == 0 {
-		return nil
-	}
-
-	return configureTargetAgentsMode(cwd, mode, installed)
-}
-
-// setupAgentWiringMode wires a single agent end-to-end with explicit mode.
+// setupAgentWiringMode wires a single agent end-to-end inside the project
+// (Option A: project-local files only; global MCP/permissions belong to configure).
 func setupAgentWiringMode(agent string, mode hook.Mode) error {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -122,15 +102,15 @@ func configureTargetAgentsMode(cwd string, mode hook.Mode, agents []string) erro
 }
 
 func setupClaudeCode(cwd, execPath string, mode hook.Mode) error {
-	// MCP config: `claude mcp add` when the CLI is available; otherwise write a
-	// project-local .mcp.json so the server is still registered.
+	// MCP config: if claude CLI is absent, write project-local .mcp.json.
+	// Otherwise global MCP registration/permissions belong to `sv-memory configure`.
 	if !commandAvailable("claude") {
 		if err := writeProjectMCPJSON(cwd, execPath); err != nil {
 			return err
 		}
 		fmt.Println("✅ claude-code: wrote project .mcp.json (claude CLI not found on PATH).")
-	} else {
-		fmt.Printf("ℹ️  claude-code: register the MCP server with:\n      claude mcp add sv-memory --scope user --transport stdio -- %s mcp\n", execPath)
+	} else if ok, _ := config.IsGlobalMCPConfigured("claude-code"); !ok {
+		fmt.Println("⚠️  claude-code: global MCP not configured yet. Run 'sv-memory configure' once.")
 	}
 
 	// Hooks: PreToolUse + lifecycle (SessionStart, SessionEnd, PreCompact,
@@ -145,25 +125,16 @@ func setupClaudeCode(cwd, execPath string, mode hook.Mode) error {
 		return err
 	}
 
-	if err := grantAllPerms(perm.PlatformClaudeCode); err != nil {
-		return err
-	}
-
-	fmt.Println("✅ claude-code setup complete. Restart Claude Code to activate.")
+	fmt.Println("✅ claude-code project setup complete. Restart Claude Code to activate.")
 	return nil
 }
 
 func setupOpenCode(cwd string, mode hook.Mode) error {
-	// MCP config via opencode.json (resolve the auto-config path from the
-	// predefined CLI list so the file lands in ~/.config/opencode/).
-	tool := config.TargetTool{Name: "OpenCode", Type: "cli", ID: "opencode", Auto: true, ConfigPath: predefinedCLI("opencode")}
-	if isAuto, msg, err := config.ConfigureTargetTool(tool); err != nil {
-		return fmt.Errorf("opencode MCP config failed: %w", err)
-	} else if isAuto {
-		fmt.Printf("✅ opencode MCP: %s\n", msg)
+	if ok, _ := config.IsGlobalMCPConfigured("opencode"); !ok {
+		fmt.Println("⚠️  opencode: global MCP not configured yet. Run 'sv-memory configure' once.")
 	}
 
-	// Skill + protocol injection + conventions projection.
+	// Skill + protocol injection + conventions projection (project-local only).
 	eng := hook.New(cwd, mode)
 	results := eng.Install([]hook.Platform{hook.PlatformOpenCode})
 	if err := reportHookResults("opencode", results); err != nil {
@@ -176,7 +147,7 @@ func setupOpenCode(cwd string, mode hook.Mode) error {
 		}
 	}
 
-	fmt.Println("✅ opencode setup complete. Restart OpenCode to activate.")
+	fmt.Println("✅ opencode project setup complete. Restart OpenCode to activate.")
 	return nil
 }
 
@@ -206,22 +177,9 @@ func setupPi(cwd string, execPath string) error {
 	return nil
 }
 
-// predefinedCLI returns the auto-config path for the given tool ID, or "".
-func predefinedCLI(id string) string {
-	for _, t := range config.GetPredefinedCLIs() {
-		if t.ID == id {
-			return t.ConfigPath
-		}
-	}
-	return ""
-}
-
 func setupAntigravity(cwd string, mode hook.Mode) error {
-	tool := config.TargetTool{Name: "Antigravity CLI (agy)", Type: "cli", ID: "antigravity", Auto: true, ConfigPath: predefinedCLI("antigravity")}
-	if isAuto, msg, err := config.ConfigureTargetTool(tool); err != nil {
-		return fmt.Errorf("antigravity MCP config failed: %w", err)
-	} else if isAuto {
-		fmt.Printf("✅ antigravity MCP: %s\n", msg)
+	if ok, _ := config.IsGlobalMCPConfigured("antigravity"); !ok {
+		fmt.Println("⚠️  antigravity: global MCP not configured yet. Run 'sv-memory configure' once.")
 	}
 
 	eng := hook.New(cwd, mode)
@@ -234,11 +192,7 @@ func setupAntigravity(cwd string, mode hook.Mode) error {
 		return err
 	}
 
-	if err := grantAllPerms(perm.PlatformAntigravity); err != nil {
-		return err
-	}
-
-	fmt.Println("✅ antigravity setup complete. Restart Antigravity CLI to activate.")
+	fmt.Println("✅ antigravity project setup complete. Restart Antigravity CLI to activate.")
 	return nil
 }
 
@@ -329,54 +283,6 @@ func configFileContains(path, substr string) bool {
 	return strings.Contains(string(b), substr)
 }
 
-var setupCmd = &cobra.Command{
-	Use:   "setup [agent]",
-	Short: "Wire sv-memory into an AI assistant (MCP config + hooks/plugins + permissions)",
-	Long: `Wire sv-memory into an AI assistant (MCP config + hooks/plugins + permissions).
-One-shot agent integration: MCP server config + hooks/skills/plugins + protocol
-injection (AGENTS.md) + MCP tool permissions. Run without arguments to show the
-setup status for every supported agent. Use 'setup <agent>' to install a single
-agent or 'setup --all' for every agent.`,
-	Args: cobra.MaximumNArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		soft, _ := cmd.Flags().GetBool("soft")
-		all, _ := cmd.Flags().GetBool("all")
-
-		if len(args) == 0 && !all {
-			return setupStatus()
-		}
-
-		agents := setupAgents
-		if len(args) == 1 {
-			agents = []string{args[0]}
-		}
-
-		mode := hook.ModeStrict
-		if soft {
-			mode = hook.ModeSoft
-		}
-
-		anyErr := false
-		for _, a := range agents {
-			if err := setupAgentWiringMode(a, mode); err != nil {
-				fmt.Printf("❌ %s: %v\n", a, err)
-				anyErr = true
-				continue
-			}
-		}
-		if anyErr {
-			return fmt.Errorf("one or more agent setups failed")
-		}
-		return nil
-	},
-}
-
-func init() {
-	setupCmd.Flags().Bool("strict", false, "accepted for backward compatibility (strict is now the default)")
-	setupCmd.Flags().Bool("soft", false, "Install soft hooks (nudge-only, no graph-first redirect)")
-	setupCmd.Flags().Bool("all", false, "Install for every supported agent")
-}
-
 func reportHookResults(agent string, results []hook.InstallResult) error {
 	for _, r := range results {
 		if r.Err != nil {
@@ -397,25 +303,6 @@ func injectProtocol(projPath string) error {
 	for _, f := range injected {
 		fmt.Printf("✅ protocol rules injected into: %s\n", f)
 	}
-	return nil
-}
-
-func grantAllPerms(p perm.Platform) error {
-	names := make([]string, 0, len(mcp.AllTools))
-	for _, t := range mcp.AllTools {
-		names = append(names, t.Name)
-	}
-	sort.Strings(names)
-
-	res, err := perm.Grant(p, names, false)
-	if err != nil {
-		return fmt.Errorf("permission grant failed: %w", err)
-	}
-	if res.Skipped {
-		fmt.Printf("ℹ️  %s: %s\n", p, res.SkippedMsg)
-		return nil
-	}
-	fmt.Printf("✅ %s: %d tool permission(s) granted (%d already present)\n", p, len(res.Added), len(res.Present))
 	return nil
 }
 

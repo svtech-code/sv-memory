@@ -26,6 +26,10 @@ var initCmd = &cobra.Command{
 	Use:   "init",
 	Short: "Initialize sv-memory for the current project",
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if statusFlag, _ := cmd.Flags().GetBool("status"); statusFlag {
+			return setupStatus()
+		}
+
 		cwd, err := os.Getwd()
 		if err != nil {
 			return fmt.Errorf("failed to get current working directory: %w", err)
@@ -127,6 +131,7 @@ var initCmd = &cobra.Command{
 		} else {
 			fmt.Println("Synced shared memories from Git (.sv-memory/memories.json).")
 		}
+		_ = memory.SyncConventionsProjection(database, cfg.ProjectID, cfg.ProjPath)
 
 		// 5. Scan project to build structural dependency graph (full rebuild on init)
 		fmt.Println("Scanning files and building code dependency graph...")
@@ -193,7 +198,7 @@ var initCmd = &cobra.Command{
 					} else {
 						targetAgents = selected
 						if len(targetAgents) == 0 {
-							fmt.Println("\nℹ️  No seleccionaste ningún asistente IA. Puedes configurarlos luego con 'sv-memory setup <agent>'.")
+							fmt.Println("\nℹ️  No seleccionaste ningún asistente IA. Puedes configurarlos luego con 'sv-memory init --agent <name>'.")
 						}
 					}
 				} else {
@@ -202,7 +207,7 @@ var initCmd = &cobra.Command{
 						targetAgents = installed
 						fmt.Printf("Reconciliando %d asistente(s) IA configurado(s): %v\n", len(targetAgents), targetAgents)
 					} else {
-						fmt.Println("ℹ️  Ningún asistente IA configurado (modo no interactivo). Usa 'sv-memory setup <agent>' o pasa '--agent <name>' / '--all'.")
+						fmt.Println("ℹ️  Ningún asistente IA configurado (modo no interactivo). Usa 'sv-memory init --agent <name>' o pasa '--all'.")
 					}
 				}
 			}
@@ -227,12 +232,12 @@ func promptSelectAgents(preselected []string) ([]string, error) {
 	}
 
 	options := []huh.Option[string]{
-		huh.NewOption("Claude Code (Hooks + MCP + Permissions)", "claude-code"),
-		huh.NewOption("Antigravity CLI / agy (Hooks + Skill + MCP + Permissions)", "antigravity"),
-		huh.NewOption("Cursor (.cursor/mcp.json)", "cursor"),
-		huh.NewOption("OpenCode (Skill + MCP)", "opencode"),
-		huh.NewOption("Codex (config.toml + MCP)", "codex"),
-		huh.NewOption("Pi (~/.pi/agent/mcp.json + AGENTS.md)", "pi"),
+		huh.NewOption("Claude Code (Hooks + AGENTS.md)", "claude-code"),
+		huh.NewOption("Antigravity CLI / agy (Hooks + Skill + Rule + AGENTS.md)", "antigravity"),
+		huh.NewOption("Cursor (.cursor/mcp.json + AGENTS.md)", "cursor"),
+		huh.NewOption("OpenCode (Skill + conventions.md + AGENTS.md)", "opencode"),
+		huh.NewOption("Codex (.codex/config.toml + AGENTS.md)", "codex"),
+		huh.NewOption("Pi (.pi/mcp.json + AGENTS.md)", "pi"),
 	}
 
 	form := huh.NewForm(
@@ -259,12 +264,17 @@ func init() {
 	initCmd.Flags().Bool("all", false, "Configure all supported AI assistant integrations during init")
 	initCmd.Flags().Bool("skip-setup", false, "Skip agent hook/skill/mcp setup during initialization")
 	initCmd.Flags().Bool("git-sync", false, "Enable Git synchronization (.sv-memory/ tracked in Git for private teams)")
+	initCmd.Flags().Bool("status", false, "Show installation status for AI assistant integrations in this project")
 }
 
 var mcpCmd = &cobra.Command{
 	Use:   "mcp",
 	Short: "Start the Model Context Protocol (MCP) JSON-RPC stdio server",
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if statusFlag, _ := cmd.Flags().GetBool("status"); statusFlag {
+			return setupStatus()
+		}
+
 		cwd, err := os.Getwd()
 		if err != nil {
 			return err

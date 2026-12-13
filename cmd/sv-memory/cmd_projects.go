@@ -81,10 +81,10 @@ var projectsListCmd = &cobra.Command{
 			return nil
 		}
 
-		fmt.Printf("%-20s %-8s %-5s  %s\n", "Name", "Memories", "Sess.", "Path")
-		fmt.Println(strings.Repeat("-", 80))
+		fmt.Printf("%-18s %-20s %-8s %-5s  %s\n", "ID", "Name", "Memories", "Sess.", "Path")
+		fmt.Println(strings.Repeat("-", 98))
 		for _, p := range projects {
-			fmt.Printf("%-20s %-8d %-5d  %s\n", p.Name, p.MemoryCount, p.SessionCount, p.Path)
+			fmt.Printf("%-18s %-20s %-8d %-5d  %s\n", p.ID, p.Name, p.MemoryCount, p.SessionCount, p.Path)
 		}
 		return nil
 	},

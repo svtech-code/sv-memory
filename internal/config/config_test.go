@@ -234,3 +234,52 @@ func TestWriteConfigKeyRequiresProjectForLocalConfig(t *testing.T) {
 		t.Error("WriteConfigKey() expected an error for empty local project path")
 	}
 }
+
+func TestGlobalConfigUnifiedAndNoStrayHomeDir(t *testing.T) {
+	fakeHome := t.TempDir()
+	t.Setenv("HOME", fakeHome)
+	projDir := t.TempDir()
+
+	// 1. Reading config must NOT create ~/.sv-memory or ~/.config/sv-memory.
+	LoadGlobalAndLocalConfig(projDir)
+	if _, err := os.Stat(filepath.Join(fakeHome, ".sv-memory")); !os.IsNotExist(err) {
+		t.Fatalf("LoadGlobalAndLocalConfig created stray ~/.sv-memory")
+	}
+	if _, err := os.Stat(filepath.Join(fakeHome, ".config", "sv-memory")); !os.IsNotExist(err) {
+		t.Fatalf("LoadGlobalAndLocalConfig created ~/.config/sv-memory on read")
+	}
+
+	// 2. Writing global config writes ~/.config/sv-memory/config.yaml, never ~/.sv-memory.
+	if err := WriteConfigKey("", "tool_profile", "standard", false); err != nil {
+		t.Fatalf("WriteConfigKey global failed: %v", err)
+	}
+	unifiedPath := filepath.Join(fakeHome, ".config", "sv-memory", "config.yaml")
+	if _, err := os.Stat(unifiedPath); err != nil {
+		t.Fatalf("expected unified global config at %s: %v", unifiedPath, err)
+	}
+	if _, err := os.Stat(filepath.Join(fakeHome, ".sv-memory")); !os.IsNotExist(err) {
+		t.Fatalf("WriteConfigKey global created stray ~/.sv-memory")
+	}
+
+	// 3. Unified config wins over legacy ~/.sv-memory/config.yaml when both exist.
+	legacyDir := filepath.Join(fakeHome, ".sv-memory")
+	if err := os.MkdirAll(legacyDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacyDir, "config.yaml"), []byte("tool_profile: full\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	LoadGlobalAndLocalConfig(projDir)
+	if got, _ := Get("tool_profile"); got != "standard" {
+		t.Errorf("expected unified config to win (standard), got %v", got)
+	}
+
+	// 4. Legacy ~/.sv-memory/config.yaml is read as fallback when unified config is absent.
+	if err := os.Remove(unifiedPath); err != nil {
+		t.Fatal(err)
+	}
+	LoadGlobalAndLocalConfig(projDir)
+	if got, _ := Get("tool_profile"); got != "full" {
+		t.Errorf("expected legacy fallback (full), got %v", got)
+	}
+}

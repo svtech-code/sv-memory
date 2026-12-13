@@ -46,3 +46,69 @@ func TestConfigureOpenCodeAddsInstructionsIdempotently(t *testing.T) {
 		t.Errorf("expected existing mcp.other entry preserved")
 	}
 }
+
+func TestConfigureOpenCodeSupportsJSONCCommentsAndRejectsMalformed(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "opencode.jsonc")
+	jsonc := `{
+		// user comment
+		"instructions": ["CONTRIBUTING.md"],
+		/* block comment */
+		"mcp": {"other": {"type": "local"}}
+	}`
+	if err := os.WriteFile(cfgPath, []byte(jsonc), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := configureOpenCode(cfgPath, "/usr/local/bin/sv-memory"); err != nil {
+		t.Fatalf("configureOpenCode on JSONC failed: %v", err)
+	}
+	raw, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed map[string]interface{}
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		t.Fatalf("expected valid JSON output: %v", err)
+	}
+	mcpMap, _ := parsed["mcp"].(map[string]interface{})
+	if _, ok := mcpMap["other"]; !ok {
+		t.Error("expected existing mcp.other preserved")
+	}
+	if _, ok := mcpMap["sv-memory"]; !ok {
+		t.Error("expected mcp.sv-memory added")
+	}
+
+	// Malformed JSON must error and NOT overwrite the file.
+	malformedPath := filepath.Join(dir, "bad.json")
+	malformedBody := `{"mcp": { broken`
+	if err := os.WriteFile(malformedPath, []byte(malformedBody), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := configureOpenCode(malformedPath, "/usr/local/bin/sv-memory"); err == nil {
+		t.Fatal("expected error on malformed JSON")
+	}
+	after, err := os.ReadFile(malformedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != malformedBody {
+		t.Errorf("malformed file was overwritten: got %q, want %q", string(after), malformedBody)
+	}
+}
+
+func TestResolveConfigPathOpenCodeJSONC(t *testing.T) {
+	fakeHome := t.TempDir()
+	t.Setenv("HOME", fakeHome)
+
+	ocDir := filepath.Join(fakeHome, ".config", "opencode")
+	if err := os.MkdirAll(ocDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	jsoncPath := filepath.Join(ocDir, "opencode.jsonc")
+	if err := os.WriteFile(jsoncPath, []byte("{}"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolveConfigPath("opencode"); got != jsoncPath {
+		t.Errorf("resolveConfigPath(opencode) = %q, want %q", got, jsoncPath)
+	}
+}

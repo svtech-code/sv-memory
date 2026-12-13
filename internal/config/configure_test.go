@@ -167,3 +167,42 @@ args = ["mcp"]
 		t.Errorf("expected:\n%q\ngot:\n%q", expectedUpdated, string(content))
 	}
 }
+
+func TestWriteMCPServersFileRejectsMalformedJSON(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "mcp.json")
+	bad := `{"mcpServers": [`
+	if err := os.WriteFile(cfgPath, []byte(bad), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeMCPServersFile(cfgPath, "/usr/local/bin/sv-memory"); err == nil {
+		t.Fatal("expected error for malformed JSON")
+	}
+	after, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != bad {
+		t.Errorf("malformed file was overwritten: got %q, want %q", string(after), bad)
+	}
+}
+
+func TestResolveConfigPathCodexAndIsGlobalMCPConfigured(t *testing.T) {
+	fakeHome := t.TempDir()
+	t.Setenv("HOME", fakeHome)
+
+	wantCodex := filepath.Join(fakeHome, ".codex", "config.toml")
+	if got := resolveConfigPath("codex"); got != wantCodex {
+		t.Errorf("resolveConfigPath(codex) = %q, want %q", got, wantCodex)
+	}
+
+	if ok, _ := IsGlobalMCPConfigured("codex"); ok {
+		t.Error("expected codex not configured initially")
+	}
+	if err := configureCodex(wantCodex, "/usr/local/bin/sv-memory"); err != nil {
+		t.Fatalf("configureCodex failed: %v", err)
+	}
+	if ok, p := IsGlobalMCPConfigured("codex"); !ok || p != wantCodex {
+		t.Errorf("expected codex configured at %s, got ok=%v path=%s", wantCodex, ok, p)
+	}
+}

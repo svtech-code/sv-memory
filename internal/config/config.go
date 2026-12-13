@@ -196,8 +196,29 @@ func loadSettings() Settings {
 	return s
 }
 
-// LoadGlobalAndLocalConfig loads default, global (~/.sv-memory/config.yaml),
-// and local (.sv-memory/config.yaml) configuration settings.
+// GlobalConfigDir returns the unified global configuration directory
+// (~/.config/sv-memory) without creating it.
+func GlobalConfigDir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("could not resolve home directory: %w", err)
+	}
+	return filepath.Join(home, ".config", "sv-memory"), nil
+}
+
+// GlobalConfigPath returns the unified global config.yaml path
+// (~/.config/sv-memory/config.yaml) without creating directories.
+func GlobalConfigPath() (string, error) {
+	dir, err := GlobalConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "config.yaml"), nil
+}
+
+// LoadGlobalAndLocalConfig loads default, global (~/.config/sv-memory/config.yaml,
+// with read-only fallback to legacy ~/.sv-memory/config.yaml), and local
+// (.sv-memory/config.yaml) configuration settings without creating directories.
 func LoadGlobalAndLocalConfig(projPath string) {
 	viper.SetConfigType("yaml")
 
@@ -230,16 +251,17 @@ func LoadGlobalAndLocalConfig(projPath string) {
 	viper.SetDefault("routing.recipes.laravel.enabled", true)
 	viper.SetDefault("routing.recipes.react-router.enabled", true)
 
-	// 1. Load global config: ~/.sv-memory/config.yaml
-	home, err := os.UserHomeDir()
-	if err == nil {
-		globalDir := filepath.Join(home, ".sv-memory")
-		_ = os.MkdirAll(globalDir, 0755)
-		globalPath := filepath.Join(globalDir, "config.yaml")
-
+	// 1. Load global config: ~/.config/sv-memory/config.yaml (read-only fallback: ~/.sv-memory/config.yaml)
+	if globalPath, err := GlobalConfigPath(); err == nil {
 		if _, errExists := os.Stat(globalPath); errExists == nil {
 			viper.SetConfigFile(globalPath)
 			_ = viper.ReadInConfig()
+		} else if home, herr := os.UserHomeDir(); herr == nil {
+			legacyPath := filepath.Join(home, ".sv-memory", "config.yaml")
+			if _, errLegacy := os.Stat(legacyPath); errLegacy == nil {
+				viper.SetConfigFile(legacyPath)
+				_ = viper.ReadInConfig()
+			}
 		}
 	}
 
@@ -271,12 +293,13 @@ func WriteConfigKey(projPath string, key string, val interface{}, local bool) er
 		_ = os.MkdirAll(localDir, 0755)
 		configPath = filepath.Join(localDir, "config.yaml")
 	} else {
-		home, err := os.UserHomeDir()
+		globalDir, err := GlobalConfigDir()
 		if err != nil {
-			return fmt.Errorf("could not resolve home directory: %w", err)
+			return err
 		}
-		globalDir := filepath.Join(home, ".sv-memory")
-		_ = os.MkdirAll(globalDir, 0755)
+		if mkErr := os.MkdirAll(globalDir, 0755); mkErr != nil {
+			return fmt.Errorf("could not create global config directory: %w", mkErr)
+		}
 		configPath = filepath.Join(globalDir, "config.yaml")
 	}
 
