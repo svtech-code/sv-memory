@@ -271,10 +271,6 @@ var mcpCmd = &cobra.Command{
 	Use:   "mcp",
 	Short: "Start the Model Context Protocol (MCP) JSON-RPC stdio server",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if statusFlag, _ := cmd.Flags().GetBool("status"); statusFlag {
-			return setupStatus()
-		}
-
 		cwd, err := os.Getwd()
 		if err != nil {
 			return err

@@ -190,6 +190,7 @@ func TestWriteMCPServersFileRejectsMalformedJSON(t *testing.T) {
 func TestResolveConfigPathCodexAndIsGlobalMCPConfigured(t *testing.T) {
 	fakeHome := t.TempDir()
 	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
 
 	wantCodex := filepath.Join(fakeHome, ".codex", "config.toml")
 	if got := resolveConfigPath("codex"); got != wantCodex {

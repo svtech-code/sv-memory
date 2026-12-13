@@ -238,6 +238,7 @@ func TestWriteConfigKeyRequiresProjectForLocalConfig(t *testing.T) {
 func TestGlobalConfigUnifiedAndNoStrayHomeDir(t *testing.T) {
 	fakeHome := t.TempDir()
 	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
 	projDir := t.TempDir()
 
 	// 1. Reading config must NOT create ~/.sv-memory or ~/.config/sv-memory.

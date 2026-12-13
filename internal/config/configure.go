@@ -38,8 +38,8 @@ func readJSONConfig(configPath string, allowComments bool) (map[string]interface
 		return make(map[string]interface{}), nil
 	}
 	var data map[string]interface{}
-	if err := json.Unmarshal([]byte(raw), &data); err != nil {
-		return nil, fmt.Errorf("failed to parse %s: %w", configPath, err)
+	if unmarshalErr := json.Unmarshal([]byte(raw), &data); unmarshalErr != nil {
+		return nil, fmt.Errorf("failed to parse %s: %w", configPath, unmarshalErr)
 	}
 	if data == nil {
 		data = make(map[string]interface{})

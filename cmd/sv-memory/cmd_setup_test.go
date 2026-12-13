@@ -181,6 +181,7 @@ func TestSetupAntigravityWritesHooksAndSkill(t *testing.T) {
 func TestSetupOptionAStrictProjectOnly(t *testing.T) {
 	fakeHome := t.TempDir()
 	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
 	projDir := t.TempDir()
 
 	oldCWD, err := os.Getwd()

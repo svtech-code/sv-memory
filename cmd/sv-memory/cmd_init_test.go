@@ -18,9 +18,17 @@ func resetInitFlags() {
 	_ = initCmd.Flags().Set("status", "false")
 }
 
+func isolateTestHome(t *testing.T) {
+	t.Helper()
+	fakeHome := t.TempDir()
+	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
+}
+
 // TestInitWithGitHook verifies that running init on a directory containing .git
 // installs the Git post-commit hook automatically.
 func TestInitWithGitHook(t *testing.T) {
+	isolateTestHome(t)
 	tempDir := t.TempDir()
 
 	// Create fake .git directory
@@ -61,6 +69,7 @@ func TestInitWithGitHook(t *testing.T) {
 
 // TestInitExplicitSingleAgent verifies that --agent flags configures only that agent.
 func TestInitExplicitSingleAgent(t *testing.T) {
+	isolateTestHome(t)
 	tempDir := t.TempDir()
 
 	oldCWD, err := os.Getwd()
@@ -88,6 +97,7 @@ func TestInitExplicitSingleAgent(t *testing.T) {
 
 // TestInitExplicitMultipleAgents verifies that --agents flags configures specified agents.
 func TestInitExplicitMultipleAgents(t *testing.T) {
+	isolateTestHome(t)
 	tempDir := t.TempDir()
 
 	oldCWD, err := os.Getwd()
@@ -119,6 +129,7 @@ func TestInitExplicitMultipleAgents(t *testing.T) {
 // TestInitNonInteractiveFreshDir verifies that running init without flags in a non-interactive
 // fresh directory does NOT auto-wire all 6 agents.
 func TestInitNonInteractiveFreshDir(t *testing.T) {
+	isolateTestHome(t)
 	tempDir := t.TempDir()
 
 	oldCWD, err := os.Getwd()
@@ -150,6 +161,7 @@ func TestInitNonInteractiveFreshDir(t *testing.T) {
 // TestInitReconcilesExistingAgents verifies that running init in a non-interactive directory
 // with an existing agent reconciles that agent without installing others.
 func TestInitReconcilesExistingAgents(t *testing.T) {
+	isolateTestHome(t)
 	tempDir := t.TempDir()
 
 	oldCWD, err := os.Getwd()
@@ -183,6 +195,7 @@ func TestInitReconcilesExistingAgents(t *testing.T) {
 }
 
 func TestInitStatusFlagAndSetupRemoved(t *testing.T) {
+	isolateTestHome(t)
 	tempDir := t.TempDir()
 
 	oldCWD, err := os.Getwd()

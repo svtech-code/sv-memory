@@ -99,6 +99,7 @@ func TestConfigureOpenCodeSupportsJSONCCommentsAndRejectsMalformed(t *testing.T)
 func TestResolveConfigPathOpenCodeJSONC(t *testing.T) {
 	fakeHome := t.TempDir()
 	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
 
 	ocDir := filepath.Join(fakeHome, ".config", "opencode")
 	if err := os.MkdirAll(ocDir, 0755); err != nil {
