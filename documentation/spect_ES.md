@@ -85,7 +85,8 @@ Desarrollado bajo el ecosistema de **SVTech** como una herramienta gratuita y de
 
 #### 2. `sv-memory mcp`
 
-- Inicia el servidor MCP JSON-RPC sobre `stdio` para el consumo por parte de agentes.
+- Inicia el servidor MCP JSON-RPC sobre `stdio` para el consumo por parte de agentes (`--project <dir>` o `SV_MEMORY_PROJECT_DIR` sobreescriben `cwd` cuando hace falta).
+- **Modo dormido por inicialización (`require_init`, por defecto `true`):** cuando el workspace resuelto no tiene marcador `.sv-memory/` (o está en la denylist de rutas protegidas como `/`, `$HOME`, raíces temporales o `~/.config/**`), el servidor entra en modo dormido antes de abrir `storage.db` — exponiendo **0 herramientas** (cero costo de tokens), sin escrituras en BD, sin file watcher ni precalentamiento del grafo, y devolviendo un aviso `instructions` de una línea. Desactívalo con `sv-memory configure set require_init false` o `SV_MEMORY_REQUIRE_INIT=0`.
 - Registra las herramientas MCP según `tool_profile` (`core` por defecto: 15 herramientas esenciales; `standard`: 34 herramientas; `full` o `SV_MEMORY_FULL_TOOLS=1`: las 42 herramientas).
 - Devuelve `instructions` compactas de ámbito servidor (≤ 480 caracteres) en la respuesta de inicialización (guía de memory-first / graph-first / save-after-decision / spec-cycle) para que los clientes conformes (p. ej. OpenAI Codex, OpenCode) inyecten el protocolo automáticamente, sin plugins ni hooks.
 - Precalienta `GlobalGraphCache` de forma asíncrona en `StartServer` para recorridos BFS sin SQL y cachea `ConventionsDigest` en memoria (invalidado en escrituras).
@@ -124,7 +125,7 @@ Desarrollado bajo el ecosistema de **SVTech** como una herramienta gratuita y de
 - **Subcomandos** para leer/escribir configuración (YAML, global `~/.config/sv-memory/config.yaml` con fallback de solo lectura a `~/.sv-memory/config.yaml`, o local `.sv-memory/config.yaml`):
   - `sv-memory configure get <key>`: imprime un único valor de configuración.
   - `sv-memory configure set <key> <value> [--local]`: escribe un valor de forma global (por defecto) o local al proyecto.
-  - `sv-memory configure list`: imprime todos los valores de configuración activos (`default_db_path`, `git_sync_enabled`, `conflict_threshold`, `default_review_limit`, `auto_compaction_enabled`, `compaction_interval_minutes`, `max_response_tokens`, `max_field_chars`, `search_expand_chars`, `timeline_why_chars`, `bundle_why_chars`, `context_pack_max_memories`, `graph_boost`, `prune_stale_days`, `autoboot_mode`, `tool_profile`).
+  - `sv-memory configure list`: imprime todos los valores de configuración activos (`default_db_path`, `git_sync_enabled`, `conflict_threshold`, `default_review_limit`, `auto_compaction_enabled`, `compaction_interval_minutes`, `max_response_tokens`, `max_field_chars`, `search_expand_chars`, `timeline_why_chars`, `bundle_why_chars`, `context_pack_max_memories`, `graph_boost`, `prune_stale_days`, `autoboot_mode`, `tool_profile`, `require_init`).
 
 #### 10. `sv-memory permissions`
 

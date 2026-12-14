@@ -143,6 +143,7 @@ buscables:
   el costo de tokens del esquema por turno. Configura `tool_profile` en `standard` (34 tools)
   o `full` (42 tools), o define `SV_MEMORY_FULL_TOOLS=1` en el entorno del servidor para
   habilitar todas.
+- **Modo dormido por inicialización (`require_init`, por defecto `true`):** aunque el MCP esté configurado globalmente, `sv-memory mcp` permanece en reposo (**0 tools**, cero escrituras en BD) fuera de directorios inicializados con `sv-memory init` (y nunca se activa en `$HOME`, raíces temporales o `~/.config/**`). Usa `--project <dir>` o `SV_MEMORY_PROJECT_DIR` si un cliente se lanza desde `$HOME`, o `SV_MEMORY_REQUIRE_INIT=0` para restaurar el comportamiento anterior.
 
 ### Cursor
 

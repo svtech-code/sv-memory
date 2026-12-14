@@ -85,7 +85,8 @@ Developed under the **SVTech** ecosystem as a free, open-source tool for the dev
 
 #### 2. `sv-memory mcp`
 
-- Starts the JSON-RPC MCP server over `stdio` for agent consumption.
+- Starts the JSON-RPC MCP server over `stdio` for agent consumption (`--project <dir>` or `SV_MEMORY_PROJECT_DIR` overrides `cwd` when needed).
+- **Init-gated dormant mode (`require_init`, default `true`):** when the resolved workspace has no `.sv-memory/` marker (or is a denylisted path such as `/`, `$HOME`, temp roots, or `~/.config/**`), the server enters dormant mode before opening `storage.db` — exposing **0 tools** (zero token overhead), performing **zero** DB writes/file-watching/graph pre-warm, and returning a one-line dormant `instructions` notice. Disable gating with `sv-memory configure set require_init false` or `SV_MEMORY_REQUIRE_INIT=0`.
 - Registers MCP tools according to `tool_profile` (`core` default: 15 essential tools; `standard`: 34 tools; `full` or `SV_MEMORY_FULL_TOOLS=1`: all 42 tools).
 - Returns compact server-wide `instructions` (≤ 480 chars) in the initialize response (memory-first / graph-first / save-after-decision / spec-cycle guidance) so spec-compliant clients (e.g. OpenAI Codex, OpenCode) inject the protocol automatically without plugins or hooks.
 - Pre-warms `GlobalGraphCache` asynchronously on `StartServer` for zero-SQL BFS traversals and caches `ConventionsDigest` in memory (invalidated on writes).
@@ -124,7 +125,7 @@ Developed under the **SVTech** ecosystem as a free, open-source tool for the dev
 - **Sub-commands** for reading/writing configuration (YAML, global `~/.config/sv-memory/config.yaml` with read-only legacy fallback to `~/.sv-memory/config.yaml`, or local `.sv-memory/config.yaml`):
   - `sv-memory configure get <key>`: prints a single configuration value.
   - `sv-memory configure set <key> <value> [--local]`: writes a value globally (default) or project-locally.
-  - `sv-memory configure list`: prints all active configuration values (`default_db_path`, `git_sync_enabled`, `conflict_threshold`, `default_review_limit`, `auto_compaction_enabled`, `compaction_interval_minutes`, `max_response_tokens`, `max_field_chars`, `search_expand_chars`, `timeline_why_chars`, `bundle_why_chars`, `context_pack_max_memories`, `graph_boost`, `prune_stale_days`, `autoboot_mode`, `tool_profile`).
+  - `sv-memory configure list`: prints all active configuration values (`default_db_path`, `git_sync_enabled`, `conflict_threshold`, `default_review_limit`, `auto_compaction_enabled`, `compaction_interval_minutes`, `max_response_tokens`, `max_field_chars`, `search_expand_chars`, `timeline_why_chars`, `bundle_why_chars`, `context_pack_max_memories`, `graph_boost`, `prune_stale_days`, `autoboot_mode`, `tool_profile`, `require_init`).
 
 #### 10. `sv-memory permissions`
 

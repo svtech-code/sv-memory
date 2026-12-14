@@ -137,6 +137,7 @@ sv-memory makes recorded conventions binding, not just searchable:
   defaults to `tool_profile: core` (**15 essential workflow tools**) to minimize per-turn
   schema token overhead. Set `tool_profile` to `standard` (34 tools) or `full` (42 tools),
   or set `SV_MEMORY_FULL_TOOLS=1` in the server environment to expose every tool.
+- **Init-gated dormant mode (`require_init`, default `true`):** even when MCP is configured globally, `sv-memory mcp` stays dormant (**0 tools**, zero DB writes) outside directories initialized with `sv-memory init` (and never activates on `$HOME`, temp roots, or `~/.config/**`). Use `--project <dir>` or `SV_MEMORY_PROJECT_DIR` if a client spawns from `$HOME`, or `SV_MEMORY_REQUIRE_INIT=0` to restore legacy behavior.
 
 ### Cursor
 

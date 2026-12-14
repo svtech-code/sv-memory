@@ -202,7 +202,7 @@ sv-memory tui
 | `sv-memory init`                   | **Project**     | Initializes repository, scans dependency graph, projects `.sv-memory/conventions.md`, injects `AGENTS.md`, and wires project agents (`--agent`, `--agents`, `--all`, `--status`). See [AGENT-SETUP.md](documentation/AGENT-SETUP.md). |
 | `sv-memory version`                | **Info**        | Prints the current version, commit hash, and Go runtime.                                 |
 | `sv-memory update`                 | **Maintenance** | Checks for new releases, verifies the binary checksum (SHA-256), and auto-updates.       |
-| `sv-memory mcp`                    | **Server**      | Launches Model Context Protocol server over stdio for AI clients.                        |
+| `sv-memory mcp`                    | **Server**      | Launches Model Context Protocol server over stdio (`--project <dir>` / `SV_MEMORY_PROJECT_DIR`). Stays dormant (0 tools, zero DB writes) outside directories initialized with `sv-memory init` (`require_init: true`). |
 | `sv-memory tui`                    | **Interface**   | Launches interactive terminal user interface for memories and graph diagnostics.         |
 | `sv-memory configure`              | **Setup**       | Global (once per machine) wizard to register MCP servers and tool permissions for OpenCode, Antigravity (agy), Claude Code, Codex, Zed, etc. |
 | `sv-memory configure get/set/list` | **Setup**       | Reads/writes YAML config values globally (`~/.config/sv-memory/config.yaml`) or project-locally (`--local`). |
