@@ -265,13 +265,25 @@ func init() {
 	initCmd.Flags().Bool("skip-setup", false, "Skip agent hook/skill/mcp setup during initialization")
 	initCmd.Flags().Bool("git-sync", false, "Enable Git synchronization (.sv-memory/ tracked in Git for private teams)")
 	initCmd.Flags().Bool("status", false, "Show installation status for AI assistant integrations in this project")
+	mcpCmd.Flags().String("project", "", "Explicit project directory (overrides SV_MEMORY_PROJECT_DIR and cwd)")
+}
+
+func resolveMCPWorkdir(flagVal string) (string, error) {
+	if v := strings.TrimSpace(flagVal); v != "" {
+		return v, nil
+	}
+	if v := strings.TrimSpace(os.Getenv("SV_MEMORY_PROJECT_DIR")); v != "" {
+		return v, nil
+	}
+	return os.Getwd()
 }
 
 var mcpCmd = &cobra.Command{
 	Use:   "mcp",
 	Short: "Start the Model Context Protocol (MCP) JSON-RPC stdio server",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		cwd, err := os.Getwd()
+		projectFlag, _ := cmd.Flags().GetString("project")
+		cwd, err := resolveMCPWorkdir(projectFlag)
 		if err != nil {
 			return err
 		}
@@ -279,6 +291,11 @@ var mcpCmd = &cobra.Command{
 		cfg, err := config.LoadConfig(cwd)
 		if err != nil {
 			return err
+		}
+
+		if !cfg.Active() {
+			fmt.Fprintf(os.Stderr, "sv-memory mcp: dormant (%s is not initialized; run `sv-memory init` to activate)\n", cfg.ProjPath)
+			return mcp.StartDormantServer()
 		}
 
 		pool, err := db.NewDBPool(cfg.DBPath)

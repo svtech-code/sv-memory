@@ -153,10 +153,31 @@ func (s *Server) cachedGitMetadata() gitMetadata {
 	return s.gitCache
 }
 
+const dormantInstructions = "sv-memory is dormant: this directory has not been initialized with 'sv-memory init'."
+
+// NewDormantServer returns an MCP server exposing zero tools (Option A) and a
+// one-line dormant instruction. Used when sv-memory is invoked outside an
+// initialized project so global LLM usage incurs zero DB writes and zero
+// tool-schema token overhead.
+func NewDormantServer() *server.MCPServer {
+	return server.NewMCPServer("sv-memory", "1.0.0",
+		server.WithInstructions(dormantInstructions),
+	)
+}
+
+// StartDormantServer serves the zero-tool dormant MCP server over stdio without
+// opening a database, starting a file watcher, or pre-warming the graph.
+func StartDormantServer() error {
+	return server.ServeStdio(NewDormantServer())
+}
+
 // StartServer starts the MCP server using stdio transport.
 // Reads use the pool's Reader so concurrent tool calls scale; writes (save)
 // go through the Writer to keep SQLite serialized under WAL.
 func StartServer(pool *db.Pool, cfg *config.Config) error {
+	if !cfg.Active() {
+		return StartDormantServer()
+	}
 	s, ms := newServer(pool, cfg)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -214,6 +235,9 @@ func (s *Server) runCleanup() {
 // server.
 func newServer(pool *db.Pool, cfg *config.Config) (*Server, *server.MCPServer) {
 	s := &Server{pool: pool, cfg: cfg}
+	if !cfg.Active() {
+		return s, NewDormantServer()
+	}
 	s.cleanup = s.flushPendingSync
 
 	ms := server.NewMCPServer("sv-memory", "1.0.0",

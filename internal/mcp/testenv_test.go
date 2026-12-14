@@ -35,11 +35,12 @@ func setupTestEnv(t *testing.T) (string, *db.Pool, *config.Config) {
 	settings.AutoBootMode = config.AutoBootModeBanner
 	settings.ToolProfile = config.ToolProfileStandard
 	cfg := &config.Config{
-		DBPath:    dbPath,
-		ProjectID: "mcp-test-proj-id",
-		ProjName:  "MCP Test Project",
-		ProjPath:  tempDir,
-		Settings:  settings,
+		DBPath:      dbPath,
+		ProjectID:   "mcp-test-proj-id",
+		ProjName:    "MCP Test Project",
+		ProjPath:    tempDir,
+		Initialized: true,
+		Settings:    settings,
 	}
 
 	// Register project
