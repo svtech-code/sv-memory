@@ -33,7 +33,7 @@ var sessionStartCmd = &cobra.Command{
 		semantic, _ := cmd.Flags().GetBool("semantic")
 		agent, _ := cmd.Flags().GetString("semantic-agent")
 		dir, _ := cmd.Flags().GetString("directory")
-		return withProject(func(cfg *config.Config, database *sql.DB) error {
+		return withProjectSilent(func(cfg *config.Config, database *sql.DB) error {
 			if dir == "" {
 				dir = cfg.ProjPath
 			}
@@ -84,7 +84,7 @@ var sessionSummaryCmd = &cobra.Command{
 		accomplished, _ := cmd.Flags().GetString("accomplished")
 		nextSteps, _ := cmd.Flags().GetString("next-steps")
 		files, _ := cmd.Flags().GetString("files")
-		return withProject(func(cfg *config.Config, database *sql.DB) error {
+		return withProjectSilent(func(cfg *config.Config, database *sql.DB) error {
 			if err := memory.SaveSessionSummary(database, args[0], goal, discoveries, accomplished, nextSteps, files); err != nil {
 				return fmt.Errorf("failed to save session summary: %w", err)
 			}
@@ -106,7 +106,7 @@ var sessionEndCmd = &cobra.Command{
 		files, _ := cmd.Flags().GetString("files")
 		summary, _ := cmd.Flags().GetString("summary")
 
-		return withProject(func(cfg *config.Config, database *sql.DB) error {
+		return withProjectSilent(func(cfg *config.Config, database *sql.DB) error {
 			if sessionID == "" {
 				active, actErr := memory.GetActiveSession(database, cfg.ProjectID)
 				if actErr != nil || active == nil {
@@ -150,7 +150,7 @@ var sessionActiveCmd = &cobra.Command{
 	Use:   "active",
 	Short: "Print the active session ID, or 'none' when no session is open",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return withProject(func(cfg *config.Config, database *sql.DB) error {
+		return withProjectSilent(func(cfg *config.Config, database *sql.DB) error {
 			active, err := memory.GetActiveSession(database, cfg.ProjectID)
 			if err != nil {
 				return fmt.Errorf("failed to get active session: %w", err)
@@ -174,7 +174,7 @@ var capturePromptCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		content := args[0]
 		sessionID, _ := cmd.Flags().GetString("session-id")
-		return withProject(func(cfg *config.Config, database *sql.DB) error {
+		return withProjectSilent(func(cfg *config.Config, database *sql.DB) error {
 			if sessionID == "" {
 				if active, actErr := memory.GetActiveSession(database, cfg.ProjectID); actErr == nil && active != nil {
 					sessionID = active.ID

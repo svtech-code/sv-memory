@@ -39,6 +39,12 @@ var initCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		if config.IsDeniedProjectPath(cfg.ProjPath) {
+			return fmt.Errorf("sv-memory init: refusing to initialize protected/system path %s", cfg.ProjPath)
+		}
+		if mkErr := os.MkdirAll(filepath.Join(cfg.ProjPath, config.ProjectMarkerDir), 0755); mkErr != nil {
+			return fmt.Errorf("failed to create %s directory: %w", config.ProjectMarkerDir, mkErr)
+		}
 
 		fmt.Printf("Initializing project: %s (ID: %s)\n", cfg.ProjName, cfg.ProjectID)
 		fmt.Printf("Workspace root: %s\n", cfg.ProjPath)

@@ -3,7 +3,8 @@
 # Deterministically persists every user prompt via `sv-memory capture prompt`,
 # so user intent is recoverable after compaction regardless of the model.
 # Fail-open: never blocks or fails the prompt. Always exits 0.
-[ -n "$CLAUDE_PROJECT_DIR" ] && cd "$CLAUDE_PROJECT_DIR" 2>/dev/null
+[ -n "${CLAUDE_PROJECT_DIR:-}" ] && cd "$CLAUDE_PROJECT_DIR" 2>/dev/null
+[ -d ".sv-memory" ] || exit 0
 SV=sv-memory
 command -v "$SV" >/dev/null 2>&1 || exit 0
 

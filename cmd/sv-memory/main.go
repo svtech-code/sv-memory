@@ -22,6 +22,25 @@ var (
 	commit  = "unknown"
 )
 
+// withDB opens the configured SQLite database without requiring the current
+// working directory to be an initialized project (for global admin commands).
+func withDB(fn func(cfg *config.Config, database *sql.DB) error) error {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("failed to get current working directory: %w", err)
+	}
+	cfg, err := config.LoadConfig(cwd)
+	if err != nil {
+		return err
+	}
+	database, err := db.InitDB(cfg.DBPath)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+	return fn(cfg, database)
+}
+
 func withProject(fn func(cfg *config.Config, database *sql.DB) error) error {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -30,6 +49,29 @@ func withProject(fn func(cfg *config.Config, database *sql.DB) error) error {
 	cfg, err := config.LoadConfig(cwd)
 	if err != nil {
 		return err
+	}
+	if !cfg.Active() {
+		return fmt.Errorf("sv-memory: directory %s is not initialized (run 'sv-memory init' first)", cfg.ProjPath)
+	}
+	database, err := db.InitDB(cfg.DBPath)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+	return fn(cfg, database)
+}
+
+// withProjectSilent runs fn when the current directory is an active project,
+// and exits silently (nil) without opening storage.db otherwise. Intended for
+// hook-invoked and background capture commands (fail-open).
+func withProjectSilent(fn func(cfg *config.Config, database *sql.DB) error) error {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return nil
+	}
+	cfg, err := config.LoadConfig(cwd)
+	if err != nil || !cfg.Active() {
+		return nil
 	}
 	database, err := db.InitDB(cfg.DBPath)
 	if err != nil {

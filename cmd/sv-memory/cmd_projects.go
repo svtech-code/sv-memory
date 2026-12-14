@@ -22,7 +22,7 @@ var deleteSessionCmd = &cobra.Command{
 	Short: "Delete a session (must have no associated memories)",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return withProject(func(cfg *config.Config, database *sql.DB) error {
+		return withDB(func(cfg *config.Config, database *sql.DB) error {
 			if err := memory.DeleteSession(database, args[0]); err != nil {
 				return err
 			}
@@ -38,7 +38,7 @@ var deleteProjectCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		hard, _ := cmd.Flags().GetBool("hard")
-		return withProject(func(cfg *config.Config, database *sql.DB) error {
+		return withDB(func(cfg *config.Config, database *sql.DB) error {
 			if err := memory.DeleteProject(database, args[0], hard); err != nil {
 				return err
 			}

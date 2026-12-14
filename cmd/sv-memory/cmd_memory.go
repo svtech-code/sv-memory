@@ -179,7 +179,7 @@ var captureCmd = &cobra.Command{
 			why = "passive capture"
 		}
 
-		return withProject(func(cfg *config.Config, database *sql.DB) error {
+		return withProjectSilent(func(cfg *config.Config, database *sql.DB) error {
 			mem := &memory.Memory{
 				ProjectID: cfg.ProjectID,
 				Category:  "journal",

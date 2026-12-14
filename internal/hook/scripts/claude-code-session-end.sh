@@ -5,7 +5,8 @@
 # summary saved earlier is preserved. This guarantees no active session leaks
 # even when the model forgets to call sv_mem_session_end. Fail-open. Always
 # exits 0.
-[ -n "$CLAUDE_PROJECT_DIR" ] && cd "$CLAUDE_PROJECT_DIR" 2>/dev/null
+[ -n "${CLAUDE_PROJECT_DIR:-}" ] && cd "$CLAUDE_PROJECT_DIR" 2>/dev/null
+[ -d ".sv-memory" ] || exit 0
 SV=sv-memory
 command -v "$SV" >/dev/null 2>&1 || exit 0
 

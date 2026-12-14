@@ -193,6 +193,9 @@ func openAgyProjectDB(ws string) (*config.Config, *sql.DB, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if !cfg.Active() {
+		return nil, nil, fmt.Errorf("sv-memory: %s is not active", cfg.ProjPath)
+	}
 	database, err := db.InitDB(cfg.DBPath)
 	if err != nil {
 		return nil, nil, err

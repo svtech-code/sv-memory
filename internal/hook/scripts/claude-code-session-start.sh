@@ -8,6 +8,8 @@
 # graph-first redirect and write nudge fire again in the new session.
 # Fail-open: no output is emitted when sv-memory is unavailable or the project
 # is uninitialized. Always exits 0.
+[ -n "${CLAUDE_PROJECT_DIR:-}" ] && cd "$CLAUDE_PROJECT_DIR" 2>/dev/null
+[ -d ".sv-memory" ] || exit 0
 SV=sv-memory
 command -v "$SV" >/dev/null 2>&1 || exit 0
 
