@@ -49,6 +49,15 @@ var configSetCmd = &cobra.Command{
 		switch key {
 		case "git_sync_enabled":
 			val = valStr == "true"
+		case "require_init":
+			switch valStr {
+			case "true":
+				val = true
+			case "false":
+				val = false
+			default:
+				return fmt.Errorf("value %q must be true or false", valStr)
+			}
 		case "conflict_threshold":
 			var f float64
 			if _, scanErr := fmt.Sscanf(valStr, "%f", &f); scanErr != nil {
@@ -128,7 +137,7 @@ var configListCmd = &cobra.Command{
 			"compaction_interval_minutes", "max_response_tokens",
 			"max_field_chars", "search_expand_chars", "timeline_why_chars", "bundle_why_chars",
 			"context_pack_max_memories", "graph_boost", "prune_stale_days",
-			"autoboot_mode", "tool_profile",
+			"autoboot_mode", "tool_profile", "require_init",
 		}
 		for _, key := range keys {
 			val, _ := config.Get(key)

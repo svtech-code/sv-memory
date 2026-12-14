@@ -21,6 +21,11 @@ type Config struct {
 	ProjName  string
 	ProjPath  string
 
+	// Initialized reports whether ProjPath is an initialized sv-memory project
+	// (contains .sv-memory/ and is not a denylisted location such as $HOME or
+	// a temp root). See IsProjectInitialized.
+	Initialized bool
+
 	// Settings is the typed snapshot of the tunable configuration, loaded once
 	// per process by LoadConfig. Consumers read the fields directly (fallbacks
 	// are already applied), so no package outside this one imports viper.
@@ -117,6 +122,19 @@ type Settings struct {
 	GraphBoost             bool
 	AutoBootMode           string
 	ToolProfile            string
+	// RequireInit gates sv-memory to initialized projects only (default true).
+	// Overridable with the SV_MEMORY_REQUIRE_INIT environment variable.
+	RequireInit bool
+}
+
+// Active reports whether sv-memory should operate (persist sessions,
+// memories and graph data) for this configuration: the project is
+// initialized, or the require_init gate has been explicitly disabled.
+func (c *Config) Active() bool {
+	if c == nil {
+		return false
+	}
+	return c.Initialized || !c.Settings.RequireInit
 }
 
 // DefaultSettings returns the compiled-in defaults. It is the base for
@@ -142,6 +160,7 @@ func DefaultSettings() Settings {
 		GraphBoost:             true,
 		AutoBootMode:           DefaultAutoBootMode,
 		ToolProfile:            DefaultToolProfile,
+		RequireInit:            true,
 	}
 }
 
@@ -193,6 +212,10 @@ func loadSettings() Settings {
 	s.PruneStaleDays = viper.GetInt("prune_stale_days")
 	s.AutoBootMode = NormalizeAutoBootMode(viper.GetString("autoboot_mode"))
 	s.ToolProfile = NormalizeToolProfile(viper.GetString("tool_profile"))
+	s.RequireInit = viper.GetBool("require_init")
+	if v, ok := requireInitFromEnv(); ok {
+		s.RequireInit = v
+	}
 	return s
 }
 
@@ -243,6 +266,7 @@ func LoadGlobalAndLocalConfig(projPath string) {
 	viper.SetDefault("stale_session_hours", 24)
 	viper.SetDefault("tool_profile", DefaultToolProfile)
 	viper.SetDefault("autoboot_mode", DefaultAutoBootMode)
+	viper.SetDefault("require_init", true)
 
 	// Routing recipe defaults (all enabled).
 	viper.SetDefault("routing.recipes.nextjs.enabled", true)
@@ -407,7 +431,7 @@ func GenerateProjectID(projPath string) string {
 
 // LoadConfig initializes the configuration for the current project.
 func LoadConfig(cwd string) (*Config, error) {
-	gitRoot, err := GetGitRoot(cwd)
+	gitRoot, err := resolveProjectPath(cwd)
 	if err != nil {
 		return nil, err
 	}
@@ -435,11 +459,12 @@ func LoadConfig(cwd string) (*Config, error) {
 	projID := GenerateProjectID(gitRoot)
 
 	return &Config{
-		DBPath:    dbPath,
-		ProjectID: projID,
-		ProjName:  projName,
-		ProjPath:  gitRoot,
-		Settings:  loadSettings(),
+		DBPath:      dbPath,
+		ProjectID:   projID,
+		ProjName:    projName,
+		ProjPath:    gitRoot,
+		Initialized: IsProjectInitialized(gitRoot),
+		Settings:    loadSettings(),
 	}, nil
 }
 
