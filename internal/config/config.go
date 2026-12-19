@@ -131,7 +131,7 @@ type Settings struct {
 // memories and graph data) for this configuration: the project is
 // initialized, or the require_init gate has been explicitly disabled.
 func (c *Config) Active() bool {
-	if c == nil {
+	if c == nil || IsDisabledByEnv() {
 		return false
 	}
 	return c.Initialized || !c.Settings.RequireInit

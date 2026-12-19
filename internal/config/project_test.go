@@ -207,3 +207,18 @@ func TestConfigActiveNil(t *testing.T) {
 		t.Fatal("require_init=false must activate any project")
 	}
 }
+
+func TestConfigActiveDisabledByEnv(t *testing.T) {
+	cfg := &Config{Initialized: true, Settings: Settings{RequireInit: true}}
+	if !cfg.Active() {
+		t.Fatal("initialized config must be active by default")
+	}
+	t.Setenv(DisabledEnv, "1")
+	if cfg.Active() {
+		t.Fatal("SV_MEMORY_DISABLED=1 must deactivate even initialized config")
+	}
+	t.Setenv(DisabledEnv, "0")
+	if !cfg.Active() {
+		t.Fatal("SV_MEMORY_DISABLED=0 must keep initialized config active")
+	}
+}

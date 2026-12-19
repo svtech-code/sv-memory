@@ -309,7 +309,7 @@ func injectProtocol(projPath string) error {
 // writeProjectMCPJSON writes a project-local .mcp.json (Claude Code reads it
 // from the project root) merging any existing servers.
 func writeProjectMCPJSON(projPath, execPath string) error {
-	return config.WriteJSONMCPServers(filepath.Join(projPath, ".mcp.json"), execPath)
+	return config.WriteJSONMCPServersWithArgs(filepath.Join(projPath, ".mcp.json"), execPath, []string{"mcp", "--project", filepath.Clean(projPath)})
 }
 
 func commandAvailable(name string) bool {

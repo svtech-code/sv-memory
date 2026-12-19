@@ -16,6 +16,20 @@ const ProjectMarkerDir = ".sv-memory"
 // (0/false/no/off), restoring the legacy "any cwd is a project" behavior.
 const RequireInitEnv = "SV_MEMORY_REQUIRE_INIT"
 
+// DisabledEnv disables sv-memory completely (MCP enters dormant mode, hooks
+// and background writers exit silently) when set to a truthy value.
+const DisabledEnv = "SV_MEMORY_DISABLED"
+
+// IsDisabledByEnv reports whether SV_MEMORY_DISABLED is set to a truthy value.
+func IsDisabledByEnv() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(DisabledEnv))) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
 // IsDeniedProjectPath reports whether path can never be an sv-memory project:
 // the filesystem root, the user's home directory, temp roots, and anything
 // under ~/.config. These locations are where general-purpose AI clients and

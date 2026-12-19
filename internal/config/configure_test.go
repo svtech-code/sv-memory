@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -118,7 +119,7 @@ func TestConfigureCodex(t *testing.T) {
 	execPath := "/usr/local/bin/sv-memory"
 
 	// Test 1: File does not exist
-	err = configureCodex(configPath, execPath)
+	err = configureCodex(configPath, execPath, "")
 	if err != nil {
 		t.Fatalf("expected configureCodex to succeed on empty file: %v", err)
 	}
@@ -146,7 +147,7 @@ args = ["mcp"]
 		t.Fatalf("failed writing mockup config: %v", err)
 	}
 
-	err = configureCodex(configPath, execPath)
+	err = configureCodex(configPath, execPath, "")
 	if err != nil {
 		t.Fatalf("expected configureCodex to succeed: %v", err)
 	}
@@ -200,10 +201,38 @@ func TestResolveConfigPathCodexAndIsGlobalMCPConfigured(t *testing.T) {
 	if ok, _ := IsGlobalMCPConfigured("codex"); ok {
 		t.Error("expected codex not configured initially")
 	}
-	if err := configureCodex(wantCodex, "/usr/local/bin/sv-memory"); err != nil {
+	if err := configureCodex(wantCodex, "/usr/local/bin/sv-memory", ""); err != nil {
 		t.Fatalf("configureCodex failed: %v", err)
 	}
 	if ok, p := IsGlobalMCPConfigured("codex"); !ok || p != wantCodex {
 		t.Errorf("expected codex configured at %s, got ok=%v path=%s", wantCodex, ok, p)
+	}
+}
+
+func TestProjectLocalConfigsIncludeProjectFlag(t *testing.T) {
+	proj := t.TempDir()
+	execPath := "/usr/local/bin/sv-memory"
+
+	cursorPath, err := ConfigureCursor(proj, execPath)
+	if err != nil {
+		t.Fatalf("ConfigureCursor: %v", err)
+	}
+	piPath, err := ConfigurePi(proj, execPath)
+	if err != nil {
+		t.Fatalf("ConfigurePi: %v", err)
+	}
+	codexPath, err := ConfigureCodex(proj, execPath)
+	if err != nil {
+		t.Fatalf("ConfigureCodex: %v", err)
+	}
+
+	for _, p := range []string{cursorPath, piPath, codexPath} {
+		b, rErr := os.ReadFile(p)
+		if rErr != nil {
+			t.Fatalf("read %s: %v", p, rErr)
+		}
+		if !strings.Contains(string(b), "--project") || !strings.Contains(string(b), filepath.Clean(proj)) {
+			t.Errorf("expected %s to contain --project and %s, got:\n%s", p, proj, string(b))
+		}
 	}
 }

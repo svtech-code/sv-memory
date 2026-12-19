@@ -165,6 +165,24 @@ var sessionActiveCmd = &cobra.Command{
 	},
 }
 
+// isSystemSlashPrompt reports whether content is an interactive/quota slash
+// command (such as /status, /usage, /cost) that carries no user task intent
+// and should not be persisted by capturePromptCmd.
+func isSystemSlashPrompt(content string) bool {
+	trimmed := strings.TrimSpace(content)
+	if !strings.HasPrefix(trimmed, "/") {
+		return false
+	}
+	cmd := strings.ToLower(strings.Fields(trimmed)[0])
+	switch cmd {
+	case "/status", "/usage", "/cost", "/help", "/clear", "/compact",
+		"/exit", "/quit", "/model", "/login", "/logout", "/config", "/doctor":
+		return true
+	default:
+		return false
+	}
+}
+
 // capturePromptCmd persists the user's prompt as a local observation attached
 // to the active (or explicit) session — CLI counterpart of sv_mem_capture_prompt.
 var capturePromptCmd = &cobra.Command{
@@ -173,6 +191,9 @@ var capturePromptCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		content := args[0]
+		if isSystemSlashPrompt(content) {
+			return nil
+		}
 		sessionID, _ := cmd.Flags().GetString("session-id")
 		return withProjectSilent(func(cfg *config.Config, database *sql.DB) error {
 			if sessionID == "" {

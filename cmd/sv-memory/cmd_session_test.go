@@ -122,3 +122,16 @@ func TestSessionLifecycleCLI(t *testing.T) {
 		t.Fatalf("expected no active session after end, err=%v active=%v", err, active2)
 	}
 }
+
+func TestIsSystemSlashPrompt(t *testing.T) {
+	for _, skip := range []string{"/status", "  /USAGE  ", "/cost --detail", "/compact", "/help", "/doctor"} {
+		if !isSystemSlashPrompt(skip) {
+			t.Errorf("expected %q to be filtered as system slash prompt", skip)
+		}
+	}
+	for _, keep := range []string{"implement auth", "/plan refactor api", "check /status endpoint", ""} {
+		if isSystemSlashPrompt(keep) {
+			t.Errorf("expected %q to NOT be filtered", keep)
+		}
+	}
+}

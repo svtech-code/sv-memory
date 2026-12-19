@@ -51,6 +51,10 @@ func readJSONConfig(configPath string, allowComments bool) (map[string]interface
 // is { "mcpServers": { <name>: {command, args} } }. Existing servers are
 // preserved. Used by configureClaude, configureCursor, and configurePi.
 func writeMCPServersFile(configPath string, execPath string) error {
+	return writeMCPServersFileWithArgs(configPath, execPath, []string{"mcp"})
+}
+
+func writeMCPServersFileWithArgs(configPath string, execPath string, args []string) error {
 	dir := filepath.Dir(configPath)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
@@ -74,7 +78,7 @@ func writeMCPServersFile(configPath string, execPath string) error {
 
 	mcpServers["sv-memory"] = map[string]interface{}{
 		"command": execPath,
-		"args":    []string{"mcp"},
+		"args":    args,
 	}
 
 	data["mcpServers"] = mcpServers
@@ -91,7 +95,7 @@ func writeMCPServersFile(configPath string, execPath string) error {
 // (.cursor/mcp.json) so the sv-memory server is registered automatically.
 func ConfigureCursor(projPath string, execPath string) (string, error) {
 	configPath := filepath.Join(projPath, ".cursor", "mcp.json")
-	if err := writeMCPServersFile(configPath, execPath); err != nil {
+	if err := writeMCPServersFileWithArgs(configPath, execPath, []string{"mcp", "--project", filepath.Clean(projPath)}); err != nil {
 		return "", err
 	}
 	return configPath, nil
@@ -103,7 +107,7 @@ func ConfigureCursor(projPath string, execPath string) (string, error) {
 // natively.
 func ConfigurePi(projPath string, execPath string) (string, error) {
 	configPath := filepath.Join(projPath, ".pi", "mcp.json")
-	if err := writeMCPServersFile(configPath, execPath); err != nil {
+	if err := writeMCPServersFileWithArgs(configPath, execPath, []string{"mcp", "--project", filepath.Clean(projPath)}); err != nil {
 		return "", err
 	}
 	return configPath, nil
@@ -114,7 +118,7 @@ func ConfigurePi(projPath string, execPath string) (string, error) {
 // config.toml for trusted projects and injects the MCP server instructions.
 func ConfigureCodex(projPath string, execPath string) (string, error) {
 	configPath := filepath.Join(projPath, ".codex", "config.toml")
-	if err := configureCodex(configPath, execPath); err != nil {
+	if err := configureCodex(configPath, execPath, filepath.Clean(projPath)); err != nil {
 		return "", err
 	}
 	return configPath, nil
@@ -126,6 +130,12 @@ func ConfigureCodex(projPath string, execPath string) (string, error) {
 // writeMCPServersFile helper.
 func WriteJSONMCPServers(configPath string, execPath string) error {
 	return writeMCPServersFile(configPath, execPath)
+}
+
+// WriteJSONMCPServersWithArgs is like WriteJSONMCPServers but allows specifying
+// explicit CLI arguments (e.g. ["mcp", "--project", "<projPath>"]).
+func WriteJSONMCPServersWithArgs(configPath string, execPath string, args []string) error {
+	return writeMCPServersFileWithArgs(configPath, execPath, args)
 }
 
 // IsGlobalMCPConfigured checks whether sv-memory is registered in the given
@@ -264,7 +274,7 @@ func autoConfigureTarget(tool TargetTool, execPath string) (bool, string, error)
 	case "opencode":
 		return configuredResult(configureOpenCode(tool.ConfigPath, execPath), tool.ConfigPath)
 	case "codex":
-		return configuredResult(configureCodex(tool.ConfigPath, execPath), tool.ConfigPath)
+		return configuredResult(configureCodex(tool.ConfigPath, execPath, ""), tool.ConfigPath)
 	case "claude-code":
 		return configureClaudeCodeCLI(execPath)
 	default:
@@ -529,7 +539,7 @@ func ShowBanner() {
 	fmt.Println()
 }
 
-func configureCodex(configPath string, execPath string) error {
+func configureCodex(configPath string, execPath string, projectDir string) error {
 	dir := filepath.Dir(configPath)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
@@ -546,7 +556,11 @@ func configureCodex(configPath string, execPath string) error {
 
 	// Check if [mcp_servers.sv-memory] block already exists
 	re := regexp.MustCompile(`(?s)\[mcp_servers\.sv-memory\].*?(\n\s*\n|\n*$)`)
-	newBlock := fmt.Sprintf("[mcp_servers.sv-memory]\ncommand = %q\nargs = [\"mcp\"]", execPath)
+	argsLine := `args = ["mcp"]`
+	if projectDir != "" {
+		argsLine = fmt.Sprintf(`args = ["mcp", "--project", %q]`, projectDir)
+	}
+	newBlock := fmt.Sprintf("[mcp_servers.sv-memory]\ncommand = %q\n%s", execPath, argsLine)
 
 	if re.MatchString(content) {
 		content = re.ReplaceAllString(content, newBlock+"\n")
