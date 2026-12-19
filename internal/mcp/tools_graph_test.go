@@ -287,3 +287,40 @@ func TestGraphDiffHandler(t *testing.T) {
 		t.Errorf("expected NewFeature in diff, got: %s", text)
 	}
 }
+
+func TestGraphExploreAutoSyncsNewFile(t *testing.T) {
+	tempDir, pool, cfg := setupTestEnv(t)
+	defer cleanupTestEnv(tempDir, pool)
+
+	file1 := filepath.Join(tempDir, "alpha.go")
+	if err := os.WriteFile(file1, []byte("package main\n\nfunc AlphaInit() {}\n"), 0644); err != nil {
+		t.Fatalf("write alpha.go: %v", err)
+	}
+	if err := graph.SyncGraphFull(pool.Writer, cfg.ProjectID, tempDir); err != nil {
+		t.Fatalf("initial SyncGraphFull: %v", err)
+	}
+
+	// Add a new file on disk after the initial sync without calling sv_graph_sync.
+	file2 := filepath.Join(tempDir, "beta.go")
+	if err := os.WriteFile(file2, []byte("package main\n\nfunc BetaAutoSynced() {}\n"), 0644); err != nil {
+		t.Fatalf("write beta.go: %v", err)
+	}
+
+	server := NewServer(pool, cfg)
+	exploreTool := server.GetTool("sv_graph_explore")
+	if exploreTool == nil {
+		t.Fatal("sv_graph_explore tool not registered")
+	}
+
+	req := mcpgo.CallToolRequest{}
+	req.Params.Name = "sv_graph_explore"
+	req.Params.Arguments = map[string]any{"path": "BetaAutoSynced"}
+	res, err := exploreTool.Handler(context.Background(), req)
+	if err != nil || res.IsError {
+		t.Fatalf("sv_graph_explore failed: err=%v, res=%v", err, res)
+	}
+	text := textContent(res.Content[0])
+	if !strings.Contains(text, "BetaAutoSynced") || !strings.Contains(text, "beta.go") {
+		t.Errorf("expected sv_graph_explore to auto-sync and discover BetaAutoSynced in beta.go, got:\n%s", text)
+	}
+}

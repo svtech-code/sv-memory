@@ -26,6 +26,26 @@ type searchParams struct {
 	searchLimit   int
 }
 
+// searchTableTitleMaxChars caps the Title cell in sv_mem_search Markdown tables
+// so long memory summaries do not bloat discovery responses.
+const searchTableTitleMaxChars = 110
+
+// filterNoisyCommitJournals omits auto-captured "git commit: ..." journal entries
+// from unfiltered searches so commit logs do not drown architectural memories.
+func filterNoisyCommitJournals(results []*memory.MemorySearchResult, category string) []*memory.MemorySearchResult {
+	if category != "" || len(results) == 0 {
+		return results
+	}
+	filtered := make([]*memory.MemorySearchResult, 0, len(results))
+	for _, r := range results {
+		if r.Category == "journal" && strings.HasPrefix(r.What, "git commit:") {
+			continue
+		}
+		filtered = append(filtered, r)
+	}
+	return filtered
+}
+
 func (s *Server) handleSearch(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	p, err := parseSearchParams(req)
 	if err != nil {
@@ -57,6 +77,8 @@ func (s *Server) handleSearch(ctx context.Context, req mcp.CallToolRequest) (*mc
 	if p.semantic && len(results) > 0 {
 		results, reasons, semanticUsed = memory.SemanticRecall(ctx, s.pool.Reader, s.cfg.ProjectID, p.query, results, memory.ResolveSemanticAgent(p.semanticAgent), p.limit)
 	}
+
+	results = filterNoisyCommitJournals(results, p.category)
 
 	if len(results) == 0 {
 		if semanticUsed {
@@ -157,7 +179,7 @@ func renderSearchTable(sb *strings.Builder, results []*memory.MemorySearchResult
 		if r.TopicKey != "" {
 			topic = r.TopicKey
 		}
-		title := escapeTableCell(r.What)
+		title := escapeTableCell(truncateField(r.What, searchTableTitleMaxChars))
 		if semanticUsed && reasons != nil {
 			if reason := reasons[r.ID]; reason != "" {
 				title += " — " + escapeTableCell(reason)

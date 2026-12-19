@@ -343,3 +343,86 @@ func TestCompactTool_AutoAndCheckOnly(t *testing.T) {
 		t.Errorf("expected 'Auto-compaction complete', got: %s", text)
 	}
 }
+
+func TestSearchTruncatesTableTitleAndFiltersCommitNoise(t *testing.T) {
+	tempDir, pool, cfg := setupTestEnv(t)
+	defer cleanupTestEnv(tempDir, pool)
+
+	srv := NewServer(pool, cfg)
+	saveTool := srv.GetTool("sv_mem_save")
+	searchTool := srv.GetTool("sv_mem_search")
+	if saveTool == nil || searchTool == nil {
+		t.Fatal("sv_mem_save or sv_mem_search not registered")
+	}
+
+	ctx := context.Background()
+	longTitle := "Long decision title " + strings.Repeat("token-economy ", 25) + "ENDMARKER"
+
+	saveReq := mcpgo.CallToolRequest{}
+	saveReq.Params.Name = "sv_mem_save"
+	saveReq.Params.Arguments = map[string]any{
+		"category": "decision",
+		"what":     longTitle,
+		"why":      "Keep search tables compact",
+		"learned":  "Truncate table titles",
+	}
+	if _, err := saveTool.Handler(ctx, saveReq); err != nil {
+		t.Fatalf("save long decision failed: %v", err)
+	}
+
+	commitReq := mcpgo.CallToolRequest{}
+	commitReq.Params.Name = "sv_mem_save"
+	commitReq.Params.Arguments = map[string]any{
+		"category": "journal",
+		"what":     "git commit: feat(cli): token-economy commit noise",
+		"why":      "automatic post-commit capture",
+		"learned":  "git commit: feat(cli): token-economy commit noise",
+	}
+	if _, err := saveTool.Handler(ctx, commitReq); err != nil {
+		t.Fatalf("save commit journal failed: %v", err)
+	}
+
+	// Unfiltered search: table title must be truncated and git commit journal omitted.
+	searchReq := mcpgo.CallToolRequest{}
+	searchReq.Params.Name = "sv_mem_search"
+	searchReq.Params.Arguments = map[string]any{
+		"query": "token-economy",
+	}
+	res, err := searchTool.Handler(ctx, searchReq)
+	if err != nil || res.IsError {
+		t.Fatalf("search failed: err=%v, res=%v", err, res)
+	}
+	text := textContent(res.Content[0])
+	if strings.Contains(text, "git commit:") {
+		t.Errorf("expected git commit journal to be omitted from unfiltered search, got:\n%s", text)
+	}
+	var tableRow string
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(line, "| 1 |") {
+			tableRow = line
+			break
+		}
+	}
+	if tableRow == "" {
+		t.Fatalf("expected table row 1 in search output, got:\n%s", text)
+	}
+	if strings.Contains(tableRow, "ENDMARKER") {
+		t.Errorf("expected table row title to be truncated, got row: %s", tableRow)
+	}
+
+	// Explicit category="journal" must still return git commit journals.
+	journalReq := mcpgo.CallToolRequest{}
+	journalReq.Params.Name = "sv_mem_search"
+	journalReq.Params.Arguments = map[string]any{
+		"query":    "token-economy",
+		"category": "journal",
+	}
+	jRes, err := searchTool.Handler(ctx, journalReq)
+	if err != nil || jRes.IsError {
+		t.Fatalf("journal search failed: err=%v, res=%v", err, jRes)
+	}
+	jText := textContent(jRes.Content[0])
+	if !strings.Contains(jText, "git commit: feat(cli): token-economy commit noise") {
+		t.Errorf("expected explicit category='journal' to include git commit journal, got:\n%s", jText)
+	}
+}

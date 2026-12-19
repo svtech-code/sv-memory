@@ -90,7 +90,7 @@ func TestProtocolTemplateContainsSpecDriven(t *testing.T) {
 	required := []string{
 		"## Spec-Driven Decision Cycle (MANDATORY before behavior/architecture changes):",
 		"sv_spec_list",
-		"sv_spec_get",
+		"sv_spec_list(change_id=\"<slug>\")",
 		"sv_propose_spec",
 		"sv_validate_decision",
 		"sv_commit_spec",

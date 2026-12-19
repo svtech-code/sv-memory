@@ -928,7 +928,7 @@ Tool names may be prefixed by your client — match by the 'sv_*' suffix (e.g. '
 ## Session & Memory Workflow
 
 - **Hook-managed on Claude Code / Antigravity:** hooks auto-start the session and inject the bundle; on OpenCode, Cursor, Codex, and Pi call 'sv_mem_session_start' yourself (and 'sv_mem_context' after compaction).
-- **Progressive Disclosure:** 'sv_mem_search' (compact list) → 'sv_mem_timeline' (context) → 'sv_mem_get(id=...)' (full details). Call 'sv_mem_save' with kebab-case 'topic_key' (auto-derived for 'decision'/'standard'/'architecture'/'bugfix'); pin user workflow rules as 'standard/user-workflow-...' with 'sv_mem_pin', and track deferred ideas as 'idea' (prefix 'RESUELTO:' when done).
+- **Progressive Disclosure:** 'sv_mem_search' (compact list) → 'sv_mem_get(id=...)' (full details). Call 'sv_mem_save' with kebab-case 'topic_key' (auto-derived for 'decision'/'standard'/'architecture'/'bugfix'); pin user workflow rules as 'standard/user-workflow-...' with 'pinned="true"', and track deferred ideas as 'idea' (prefix 'RESUELTO:' when done).
 - **Any mode:** sv-memory tools only write to '.sv-memory/' and work in plan, build, or review mode.
 
 ## Graph — use it instead of grep/read on synced code:
@@ -947,10 +947,10 @@ Tool names may be prefixed by your client — match by the 'sv_*' suffix (e.g. '
 Config/docs-only changes are exempt.
 1. 'sv_spec_list()' — check pending changes.
 2. 'sv_graph_explore(path="<file>", include_changes="true")' → 'sv_propose_spec(slug, title, what, where_path, requirements, tasks, capability_path)' (pre-flight PASS/WARN/BLOCK).
-3. 'sv_spec_get(change_id="<slug>")' → implement → 'sv_update_spec(change_id, tasks)'.
+3. 'sv_spec_list(change_id="<slug>")' → implement → 'sv_update_spec(change_id, tasks)'.
 4. 'sv_validate_decision(change_id)' → 5. 'sv_commit_spec(change_id)'.
 - Lifecycle: 'draft' → 'proposed' → 'validated' → 'applied' (→ 'archived') | 'rejected'.
-- **Spec Flow:** sv_spec_list, sv_spec_get, sv_propose_spec, sv_update_spec, sv_validate_decision, sv_commit_spec.
+- **Spec Flow:** sv_spec_list, sv_propose_spec, sv_update_spec, sv_validate_decision, sv_commit_spec.
 - **Spec Mirror (CLI):** 'sv-memory specs export | import <slug> | list | archive | capabilities' syncs '.sv-memory/specs/' and 'openspec/'.
 
 ## Tools & Repository Rules

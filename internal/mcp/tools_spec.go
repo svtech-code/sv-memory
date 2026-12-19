@@ -341,6 +341,9 @@ const maxDefaultAppliedSpecs = 5
 
 func (s *Server) handleSpecList(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	s.usedSpecFlow.Store(true)
+	if changeID := strings.TrimSpace(req.GetString("change_id", "")); changeID != "" {
+		return s.renderSpecDetail(req, changeID)
+	}
 	status := req.GetString("status", "")
 
 	changes, err := memory.ListChangesByStatus(s.pool.Reader, s.cfg.ProjectID, status)
@@ -368,7 +371,7 @@ func (s *Server) handleSpecList(ctx context.Context, req mcp.CallToolRequest) (*
 	if hiddenApplied > 0 {
 		fmt.Fprintf(&sb, "\n*(+%d older applied changes omitted for token economy — pass `status=\"applied\"` to list all)*\n", hiddenApplied)
 	}
-	sb.WriteString("\nUse `sv_spec_get(change_id=\"<slug>\")` to inspect a specific change.")
+	sb.WriteString("\nUse `sv_spec_list(change_id=\"<slug>\")` to inspect a specific change.")
 	return s.respond(req, sb.String()), nil
 }
 
@@ -404,6 +407,10 @@ func (s *Server) handleSpecGet(ctx context.Context, req mcp.CallToolRequest) (*m
 	if err != nil {
 		return mcp.NewToolResultError("missing required field: change_id"), nil
 	}
+	return s.renderSpecDetail(req, changeID)
+}
+
+func (s *Server) renderSpecDetail(req mcp.CallToolRequest, changeID string) (*mcp.CallToolResult, error) {
 
 	c, err := resolveChangeByIDOrSlug(s.pool.Reader, s.cfg.ProjectID, changeID)
 	if err != nil {

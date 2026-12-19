@@ -155,6 +155,49 @@ func TestSpecListHandler(t *testing.T) {
 	}
 }
 
+func TestSpecListDetailInCoreProfile(t *testing.T) {
+	tempDir, pool, cfg := setupTestEnv(t)
+	defer cleanupTestEnv(tempDir, pool)
+	cfg.Settings.ToolProfile = "core"
+
+	server := NewServer(pool, cfg)
+	if server.GetTool("sv_spec_get") != nil {
+		t.Fatal("expected sv_spec_get to be omitted in core profile")
+	}
+	tool := server.GetTool("sv_spec_list")
+	if tool == nil {
+		t.Fatal("sv_spec_list tool not registered")
+	}
+
+	ctx := context.Background()
+	propReq := mcpgo.CallToolRequest{}
+	propReq.Params.Name = "sv_propose_spec"
+	propReq.Params.Arguments = map[string]any{
+		"slug":   "core-detail-change",
+		"title":  "Core Detail Change",
+		"what":   "Verify sv_spec_list(change_id) inspects change in core profile",
+		"design": "Unified list/detail handler",
+		"tasks":  "- [ ] 1. Task A",
+	}
+	if _, err := server.GetTool("sv_propose_spec").Handler(ctx, propReq); err != nil {
+		t.Fatalf("propose failed: %v", err)
+	}
+
+	req := mcpgo.CallToolRequest{}
+	req.Params.Name = "sv_spec_list"
+	req.Params.Arguments = map[string]any{"change_id": "core-detail-change"}
+	res, err := tool.Handler(ctx, req)
+	if err != nil || res.IsError {
+		t.Fatalf("sv_spec_list(change_id) failed: err=%v, res=%v", err, res)
+	}
+	text := textContent(res.Content[0])
+	for _, want := range []string{"core-detail-change", "Verify sv_spec_list(change_id) inspects change in core profile", "Unified list/detail handler", "0/1"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("expected %q in detail output, got:\n%s", want, text)
+		}
+	}
+}
+
 func TestSpecGetHandler(t *testing.T) {
 	tempDir, pool, cfg := setupTestEnv(t)
 	defer cleanupTestEnv(tempDir, pool)

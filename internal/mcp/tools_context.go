@@ -22,6 +22,8 @@ func (s *Server) handleContextPack(ctx context.Context, req mcp.CallToolRequest)
 	}
 	includeChanges := req.GetString("include_changes", "") == "true"
 
+	_ = s.ensureGraphFresh()
+
 	pack, err := memory.GetContextPack(s.pool.Reader, s.cfg.ProjectID, path, s.cfg.Settings.ContextPackMaxMemories, includeChanges)
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("failed to build context pack: %v", err)), nil

@@ -57,7 +57,7 @@ var AllTools = []Tool{
 	{Name: "sv_update_spec", Description: "USE WHEN: implementing code for a spec change and marking tasks complete. Update task progress checkboxes, refine technical design, proposal body, goal, or delta requirements."},
 	{Name: "sv_validate_decision", Description: "USE WHEN: after implementing a spec change and before committing. Re-check a change's proposal against rules and invariants (PASS/WARN/BLOCK); opt-in semantic re-ranking."},
 	{Name: "sv_commit_spec", Description: "USE WHEN: a spec change is implemented and validated (PASS). Promote into a durable decision/standard memory, wire rationale_for edges, and stamp it applied."},
-	{Name: "sv_spec_list", Description: "USE WHEN: starting work on a task to check what proposals are pending. List active spec changes with status, title, task progress, and capability. Mirrors `openspec list`."},
+	{Name: "sv_spec_list", Description: "USE WHEN: starting work on a task or inspecting a specific change. List active spec changes, or pass change_id to inspect a change's full proposal, design, tasks, and delta requirements."},
 	{Name: "sv_spec_get", Description: "USE WHEN: after sv_spec_list to inspect a specific change before implementing. Return a full change record: proposal, goal, design, tasks, and rendered delta requirements. Mirrors `openspec show`.", Extended: true},
 	{Name: "sv_graph_query", Description: "Query the dependency graph for a module, file, or package (returns Mermaid).", Extended: true},
 	{Name: "sv_graph_path", Description: "Find the shortest dependency path between two nodes.", Extended: true},
@@ -417,8 +417,9 @@ func registerSpecTools(ms *server.MCPServer, s *Server) {
 
 	// 18f. Tool: sv_spec_list
 	specListTool := mcp.NewTool("sv_spec_list",
-		mcp.WithDescription("USE WHEN: starting work on a task to check what proposals are pending. List active spec changes with status, title, task progress, and capability. Mirrors `openspec list`."),
+		mcp.WithDescription("USE WHEN: starting work on a task or inspecting a specific change. List active spec changes with status, title, task progress, and capability, or pass change_id to inspect a full change record."),
 		mcp.WithString("status", mcp.Description("Optional lifecycle status filter (draft, proposed, validated, applied). Omit to list all active changes.")),
+		mcp.WithString("change_id", mcp.Description("Optional change ID or slug to inspect full details (proposal, goal, design, tasks, delta requirements).")),
 	)
 	s.addTool(ms, specListTool, s.handleSpecList)
 

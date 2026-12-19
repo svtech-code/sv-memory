@@ -563,7 +563,7 @@ func renderActiveChangesSection(sb *strings.Builder, db *sql.DB, projectID strin
 	if appliedCount > 0 {
 		fmt.Fprintf(sb, "- *(+%d applied changes — use `sv_spec_list(status=\"applied\")` to view)*\n", appliedCount)
 	}
-	sb.WriteString("\nUse `sv_spec_list` to see all changes, `sv_spec_get(change_id=\"<slug>\")` to inspect one.\n")
+	sb.WriteString("\nUse `sv_spec_list` to see all changes, `sv_spec_list(change_id=\"<slug>\")` to inspect one.\n")
 }
 
 // BundleWhyCharsLimit returns the configured Auto-Boot rationale truncation

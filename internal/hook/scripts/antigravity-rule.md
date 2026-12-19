@@ -33,9 +33,9 @@ Config/docs-only changes are exempt.
 
 - **Conventions are authoritative:** Auto-Boot Pinned memories and Standards & Conventions are binding — apply them before writing code; never ask the user to restate them.
 - Save decisions, standards and non-obvious bugfixes with `sv_mem_save`
-  (`sv_mem_suggest_topic_key` gives a stable topic key).
+  (`topic_key` is auto-derived for non-journal categories).
 - Learn user workflow preferences per project: save as `standard/user-workflow-...`
-  and pin with `sv_mem_pin`; save deferred ideas with `category="idea"`.
+  with `pinned="true"`; save deferred ideas with `category="idea"`.
 - Before asking the user to commit: run `sv_graph_diff(base_ref="HEAD")`.
 
 ## Session

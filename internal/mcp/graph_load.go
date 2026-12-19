@@ -19,6 +19,28 @@ func (s *Server) computeCentralityIfMissing() {
 	graph.GlobalGraphCache.Invalidate(s.cfg.ProjectID)
 }
 
+// ensureGraphFresh runs an incremental graph sync when files changed on disk,
+// skipping the O(n) DetectStaleFiles walk when the background file watcher is
+// active and reports no pending changes.
+func (s *Server) ensureGraphFresh() error {
+	if s.fileWatcher != nil && !s.fileWatcher.IsDirty() {
+		return nil
+	}
+	if s.pool == nil || s.pool.Writer == nil || s.cfg == nil || s.cfg.ProjPath == "" {
+		return nil
+	}
+	startStale := time.Now()
+	synced, err := graph.SyncGraphIfStale(s.pool.Writer, s.cfg.ProjectID, s.cfg.ProjPath)
+	if err != nil {
+		return err
+	}
+	if synced {
+		debugLog("graph lazy sync ran in %s", time.Since(startStale))
+		graph.GlobalGraphCache.Invalidate(s.cfg.ProjectID)
+	}
+	return nil
+}
+
 // getOrLoadGraph returns the in-memory graph for the active project, refreshing
 // it lazily only when files changed on disk. When the file watcher is active and
 // no changes have been detected (dirty == false), the O(n) DetectStaleFiles walk
@@ -36,11 +58,8 @@ func (s *Server) getOrLoadGraph() (*graph.InMemoryGraph, error) {
 	}
 
 	// Watcher disabled, or dirty — fall back to the lazy sync path.
-	startStale := time.Now()
-	if synced, err := graph.SyncGraphIfStale(s.pool.Writer, s.cfg.ProjectID, s.cfg.ProjPath); err != nil {
+	if err := s.ensureGraphFresh(); err != nil {
 		return nil, err
-	} else if synced {
-		debugLog("graph lazy sync ran in %s", time.Since(startStale))
 	}
 
 	if cached, ok := graph.GlobalGraphCache.Get(s.pool.Reader, s.cfg.ProjectID); ok {
