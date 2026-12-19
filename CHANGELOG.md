@@ -5,23 +5,31 @@ Releases are tagged `vX.Y.Z`; the CI pipeline builds and publishes them automati
 
 ## [Unreleased]
 
-## [v0.31.0] - 2026-12-13
+## [v0.31.0] - 2026-12-19
 
 ### Changed
 - **Unified global config directory (`~/.config/sv-memory/config.yaml`)**: `LoadGlobalAndLocalConfig` and `WriteConfigKey` now store global settings in `~/.config/sv-memory/config.yaml` alongside `storage.db` (with read-only fallback to legacy `~/.sv-memory/config.yaml`), and `LoadGlobalAndLocalConfig` no longer creates directories on read (`5ce66a9`).
 - **Two-command `configure` / `init` separation (removed `sv-memory setup`)**: removed the redundant `sv-memory setup` CLI command (`5ce66a9`). `sv-memory configure` handles global machine-wide MCP registration and tool permissions, while `sv-memory init` wires only project-local files and warns when global MCP is not yet configured.
+- **Core profile parity, search token economy, and real `sv_graph_explore` auto-sync**: absorbed spec detail inspection into `sv_spec_list(change_id=...)` (keeping `core` at 15 tools), truncated `sv_mem_search` table titles to 110 chars, excluded noisy `git commit:` journals from unfiltered searches, wired watcher-aware `ensureGraphFresh()` into `sv_graph_explore`, and aligned protocol, skills, rules, and `spect` §8 mirrors to `core` (`b87cbe8`).
+- **Explicit `--project` in project-local MCP configs**: `sv-memory init` writes `--project <projPath>` in `.pi/mcp.json`, `.codex/config.toml`, `.cursor/mcp.json`, and `.mcp.json` while global configs stay arg-free for dormant mode (`3afc18f`).
+- **Complete 10-table `ConsolidateProjects`**: upgraded `memory.ConsolidateProjects` to also move `user_prompts`, `changes`, `spec_requirements`, and `spec_capabilities` safely with deferred foreign keys (`34fa50e`).
 
 ### Added
+- **Init-gated activation & zero-tool MCP dormant mode**: `.sv-memory/` marker detection, protected-path denylist (`$HOME`, temp roots, `~/.config/**`), `require_init` setting (default `true`, `SV_MEMORY_REQUIRE_INIT`), `SV_MEMORY_DISABLED` kill-switch, `--project` / `SV_MEMORY_PROJECT_DIR` override on `sv-memory mcp`, zero-tool dormant MCP server outside initialized projects, and fail-open silent gating on CLI/hooks (`3ac2f36`, `52ccc27`, `0093bad`, `3afc18f`).
+- **Portable `$HOME`-normalized `ProjectID` with atomic SQLite auto-migration**: `GenerateProjectID` normalizes paths under `$HOME` to `~/<slash-rel>` for cross-machine/cross-username portability, and `db.MigrateProjectID` transparently migrates legacy IDs across all 10 project-scoped tables (`34fa50e`).
+- **Clarify → Plan → Stay-on-Task protocol & MCP Active Plan Anchor**: compact cached 1-line Active Plan Anchor footer in MCP responses, active plans + pending checklist recovery in `sv_mem_context`, and Clarify/Plan rules across `protocolTemplate`, `serverInstructions`, `antigravity-rule.md`, and §8 mirrors (`8a8e87c`).
+- **Native Go Claude Code `SessionStart` hook (`sv-memory hooks claude-session-start`)**: eliminates `python3` dependency, enforces strict init-gating, and injects `ConventionsDigest` on active sessions (`5191dc2`).
 - **Idempotent global `sv-memory configure` enhancements**: auto-configures Codex (`~/.codex/config.toml`), supports `opencode.jsonc`, makes `claude mcp add` idempotent (remove-and-retry on `"already exists"`), and pre-selects all MCP tool permissions by default (`5ce66a9`).
 - **`sv-memory init --status` & conventions projection**: `init --status` prints the read-only per-agent installation status table, and `init` projects `.sv-memory/conventions.md` for all agents (`5ce66a9`).
 - **`ProjectID` in `sv-memory projects list`**: displays the `ID` column alongside name, counts, and path to simplify cross-machine consolidation (`5ce66a9`).
 
 ### Fixed
+- **Antigravity strict hook path filtering & Claude Code hook hardening**: `agy-pretool --strict` now bypasses external paths (e.g. `~/.gemini/...`) and non-code docs/config without consuming the one-shot flag; Claude Code `strict`/`soft` hooks now enforce `.sv-memory` init-gating and reference `core` tools (`sv_graph_explore`, `sv_mem_save`/`sv_mem_session_end`), and `capture prompt` filters system/quota slash-commands (`/status`, `/usage`, `/cost`, etc.) (`5191dc2`, `3afc18f`).
 - **Safe JSON/JSONC parsing in `configure`**: `readJSONConfig` preserves comments in `opencode.json`/`opencode.jsonc`/Zed and returns an error without overwriting malformed user configs (`5ce66a9`).
 - **Test isolation & lint fixes**: removed accidental `--status` check in `mcpCmd`, resolved `govet` `shadow` issues in `readJSONConfig` and tests, and isolated `HOME`/`USERPROFILE` in `cmd_init_test.go` and config tests for Windows CI and clean local DBs (`163f3e2`).
 
 ### Documentation
-- **EN/ES workflow & migration guide**: synced `README`, `AGENT-SETUP`, `getting_started_guide`, and `spect` to the `configure` + `init` workflow and added the cross-machine memory migration guide (`20c3dd2`, `82d8377`).
+- **Init-gated dormant mode & EN/ES workflow**: documented init-gated dormant mode, `require_init`, and `--project` override (`c97788c`), and synced `README`, `AGENT-SETUP`, `getting_started_guide`, and `spect` to the `configure` + `init` workflow (`20c3dd2`, `82d8377`).
 
 ## [v0.30.0] - 2026-11-30
 
