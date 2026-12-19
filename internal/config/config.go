@@ -447,7 +447,7 @@ func PortableProjectPath(projPath string) string {
 			}
 		}
 	}
-	return filepath.ToSlash(filepath.Clean(projPath))
+	return filepath.Clean(projPath)
 }
 
 // GenerateProjectID generates a stable hash for a given project path,

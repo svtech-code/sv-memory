@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -212,6 +213,7 @@ func TestResolveConfigPathCodexAndIsGlobalMCPConfigured(t *testing.T) {
 func TestProjectLocalConfigsIncludeProjectFlag(t *testing.T) {
 	proj := t.TempDir()
 	execPath := "/usr/local/bin/sv-memory"
+	cleanProj := filepath.Clean(proj)
 
 	cursorPath, err := ConfigureCursor(proj, execPath)
 	if err != nil {
@@ -226,13 +228,31 @@ func TestProjectLocalConfigsIncludeProjectFlag(t *testing.T) {
 		t.Fatalf("ConfigureCodex: %v", err)
 	}
 
-	for _, p := range []string{cursorPath, piPath, codexPath} {
+	for _, p := range []string{cursorPath, piPath} {
 		b, rErr := os.ReadFile(p)
 		if rErr != nil {
 			t.Fatalf("read %s: %v", p, rErr)
 		}
-		if !strings.Contains(string(b), "--project") || !strings.Contains(string(b), filepath.Clean(proj)) {
-			t.Errorf("expected %s to contain --project and %s, got:\n%s", p, proj, string(b))
+		var parsed struct {
+			MCPServers map[string]struct {
+				Args []string `json:"args"`
+			} `json:"mcpServers"`
 		}
+		if uErr := json.Unmarshal(b, &parsed); uErr != nil {
+			t.Fatalf("unmarshal %s: %v", p, uErr)
+		}
+		args := parsed.MCPServers["sv-memory"].Args
+		if len(args) != 3 || args[0] != "mcp" || args[1] != "--project" || args[2] != cleanProj {
+			t.Errorf("%s: expected args [mcp --project %q], got %v", p, cleanProj, args)
+		}
+	}
+
+	b, rErr := os.ReadFile(codexPath)
+	if rErr != nil {
+		t.Fatalf("read %s: %v", codexPath, rErr)
+	}
+	wantArgs := fmt.Sprintf(`args = ["mcp", "--project", %q]`, cleanProj)
+	if !strings.Contains(string(b), wantArgs) {
+		t.Errorf("expected %s to contain %s, got:\n%s", codexPath, wantArgs, string(b))
 	}
 }
