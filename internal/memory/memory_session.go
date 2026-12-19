@@ -157,7 +157,38 @@ func GetSessionContext(db *sql.DB, projectID string, limit int) (string, error) 
 	var sb strings.Builder
 	sb.WriteString(part)
 	renderPinnedMemories(&sb, db, projectID)
+	renderActivePlansForContext(&sb, db, projectID)
 	return sb.String(), nil
+}
+
+// renderActivePlansForContext surfaces active spec changes (draft, proposed,
+// validated) and their pending checklist items in sv_mem_context so work resumes
+// on the exact task after compaction or context reset.
+func renderActivePlansForContext(sb *strings.Builder, db *sql.DB, projectID string) {
+	changes, err := ListChangesByStatus(db, projectID, "")
+	if err != nil || len(changes) == 0 {
+		return
+	}
+	var active []*Change
+	for _, c := range changes {
+		if c.Status == ChangeStatusDraft || c.Status == ChangeStatusProposed || c.Status == ChangeStatusValidated {
+			active = append(active, c)
+		}
+	}
+	if len(active) == 0 {
+		return
+	}
+	sb.WriteString("\n### 📋 Active Plans (stay on task):\n")
+	for _, c := range active {
+		summary := "-"
+		if prog := ParseTaskProgress(c.Tasks); prog.Total > 0 {
+			summary = prog.Summary
+		}
+		fmt.Fprintf(sb, "- `%s` [%s] %s (%s)\n", c.Slug, c.Status, TruncateText(c.Title, 60), summary)
+		for _, task := range PendingTaskLines(c.Tasks, 5) {
+			fmt.Fprintf(sb, "  - [ ] %s\n", task)
+		}
+	}
 }
 
 // getSessionContextPart renders the previous-session section (header, saved

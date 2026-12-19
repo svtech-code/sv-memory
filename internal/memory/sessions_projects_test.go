@@ -565,3 +565,43 @@ func TestCloseStaleSessions(t *testing.T) {
 		t.Fatalf("expected 0 on second call, got %d", closed2)
 	}
 }
+
+func TestGetSessionContextIncludesActivePlans(t *testing.T) {
+	database, err := db.InitDB(filepath.Join(t.TempDir(), "active_plans_ctx.db"))
+	if err != nil {
+		t.Fatalf("failed to init db: %v", err)
+	}
+	defer database.Close()
+
+	projectID := "proj-active-plans"
+	tempDir := t.TempDir()
+	if regErr := db.RegisterProject(database, projectID, "Active Plans Proj", tempDir); regErr != nil {
+		t.Fatalf("failed to register project: %v", regErr)
+	}
+
+	c, err := CreateChange(database, projectID, "stay-on-task-spec", "Stay on Task Feature", "what", "goal", "internal/", "", "- [x] 1. Step one\n- [ ] 2. Step two\n- [ ] 3. Step three")
+	if err != nil {
+		t.Fatalf("CreateChange: %v", err)
+	}
+	if _, statErr := UpdateChangeStatus(database, projectID, c.ID, ChangeStatusProposed); statErr != nil {
+		t.Fatalf("UpdateChangeStatus: %v", statErr)
+	}
+
+	anchor, err := GetActivePlanAnchor(database, projectID)
+	if err != nil {
+		t.Fatalf("GetActivePlanAnchor: %v", err)
+	}
+	if !strings.Contains(anchor, "stay-on-task-spec") || !strings.Contains(anchor, "1/3") || !strings.Contains(anchor, "2. Step two") {
+		t.Errorf("unexpected anchor: %q", anchor)
+	}
+
+	ctx, err := GetSessionContext(database, projectID, 0)
+	if err != nil {
+		t.Fatalf("GetSessionContext: %v", err)
+	}
+	for _, want := range []string{"Active Plans (stay on task)", "stay-on-task-spec", "1/3 (33%)", "- [ ] 2. Step two", "- [ ] 3. Step three"} {
+		if !strings.Contains(ctx, want) {
+			t.Errorf("expected %q in GetSessionContext, got:\n%s", want, ctx)
+		}
+	}
+}

@@ -65,7 +65,7 @@ func fullToolsEnabled() bool {
 // per-platform plugin or hook. Keep the opening sentences self-contained: some
 // clients surface only the first ~512 characters when deciding how to use the
 // server's tools.
-const serverInstructions = "sv-memory: persistent memory & code graph. RULES: (1) Call sv_mem_session_start first unless hook-injected. (2) Run sv_mem_search/sv_mem_get before answering or proposing. (3) Run sv_graph_explore/sv_graph_search before reading files. (4) Save decisions, bugfixes & standards via sv_mem_save. (5) Run sv_spec_list->sv_propose_spec->sv_update_spec->sv_validate_decision->sv_commit_spec before API/behavior changes. (6) Obey Pinned/Standards; match tools by sv_* suffix."
+const serverInstructions = "sv-memory: memory & code graph. RULES: (1) Call sv_mem_session_start first unless hook-injected. (2) Run sv_mem_search/sv_graph_explore before reading/answering. (3) Clarify ambiguities before coding; plan in sv_propose_spec tasks and stay on task. (4) Spec: sv_spec_list->sv_propose_spec->sv_update_spec->sv_validate_decision->sv_commit_spec. (5) Save decisions/fixes via sv_mem_save. (6) Obey Pinned/Standards; match sv_* suffix."
 
 type Server struct {
 	pool *db.Pool
@@ -124,6 +124,11 @@ type Server struct {
 	digestMu          sync.RWMutex
 	cachedDigest      string
 	cachedDigestValid bool
+
+	// In-memory cache for GetActivePlanAnchor, invalidated on spec mutations.
+	planAnchorMu     sync.RWMutex
+	cachedPlanAnchor string
+	cachedPlanValid  bool
 }
 
 // gitMetadata holds the branch, short commit, and author read from git for a

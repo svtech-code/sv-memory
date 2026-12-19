@@ -270,3 +270,89 @@ func TestSpecGetHandler(t *testing.T) {
 		t.Error("expected error for nonexistent change")
 	}
 }
+
+func TestActivePlanAnchorLifecycleInMCPResponses(t *testing.T) {
+	tempDir, pool, cfg := setupTestEnv(t)
+	defer cleanupTestEnv(tempDir, pool)
+
+	server := NewServer(pool, cfg)
+	ctx := context.Background()
+
+	// Seed a memory so sv_mem_search returns via s.respond
+	saveReq := mcpgo.CallToolRequest{}
+	saveReq.Params.Name = "sv_mem_save"
+	saveReq.Params.Arguments = map[string]any{
+		"category": "decision",
+		"what":     "Anchor test decision",
+		"why":      "Verify anchor appears",
+		"learned":  "Stay on task",
+	}
+	if _, err := server.GetTool("sv_mem_save").Handler(ctx, saveReq); err != nil {
+		t.Fatalf("sv_mem_save failed: %v", err)
+	}
+
+	// 1. Propose spec with 2 pending tasks
+	propReq := mcpgo.CallToolRequest{}
+	propReq.Params.Name = "sv_propose_spec"
+	propReq.Params.Arguments = map[string]any{
+		"slug":  "anchor-flow",
+		"title": "Anchor Flow",
+		"tasks": "- [ ] 1. First step\n- [ ] 2. Second step",
+	}
+	if _, err := server.GetTool("sv_propose_spec").Handler(ctx, propReq); err != nil {
+		t.Fatalf("sv_propose_spec failed: %v", err)
+	}
+
+	searchReq := mcpgo.CallToolRequest{}
+	searchReq.Params.Name = "sv_mem_search"
+	searchReq.Params.Arguments = map[string]any{"query": "Anchor"}
+	res1, err := server.GetTool("sv_mem_search").Handler(ctx, searchReq)
+	if err != nil || res1.IsError {
+		t.Fatalf("sv_mem_search #1 failed: %v", err)
+	}
+	text1 := textContent(res1.Content[0])
+	if !strings.Contains(text1, "[Active plan: `anchor-flow` (0/2) | next: 1. First step]") {
+		t.Errorf("expected initial active plan anchor, got:\n%s", text1)
+	}
+
+	// 2. Update first task completed -> anchor advances to second task
+	updReq := mcpgo.CallToolRequest{}
+	updReq.Params.Name = "sv_update_spec"
+	updReq.Params.Arguments = map[string]any{
+		"change_id": "anchor-flow",
+		"tasks":     "- [x] 1. First step\n- [ ] 2. Second step",
+	}
+	if _, updErr := server.GetTool("sv_update_spec").Handler(ctx, updReq); updErr != nil {
+		t.Fatalf("sv_update_spec failed: %v", updErr)
+	}
+
+	res2, err := server.GetTool("sv_mem_search").Handler(ctx, searchReq)
+	if err != nil || res2.IsError {
+		t.Fatalf("sv_mem_search #2 failed: %v", err)
+	}
+	text2 := textContent(res2.Content[0])
+	if !strings.Contains(text2, "[Active plan: `anchor-flow` (1/2) | next: 2. Second step]") {
+		t.Errorf("expected updated active plan anchor, got:\n%s", text2)
+	}
+
+	// 3. Commit spec -> anchor clears
+	ch, chErr := memory.GetChangeBySlug(pool.Reader, cfg.ProjectID, "anchor-flow")
+	if chErr != nil || ch == nil {
+		t.Fatalf("GetChangeBySlug failed: %v", chErr)
+	}
+	commitReq := mcpgo.CallToolRequest{}
+	commitReq.Params.Name = "sv_commit_spec"
+	commitReq.Params.Arguments = map[string]any{"change_id": ch.ID}
+	if _, commitErr := server.GetTool("sv_commit_spec").Handler(ctx, commitReq); commitErr != nil {
+		t.Fatalf("sv_commit_spec failed: %v", commitErr)
+	}
+
+	res3, err := server.GetTool("sv_mem_search").Handler(ctx, searchReq)
+	if err != nil || res3.IsError {
+		t.Fatalf("sv_mem_search #3 failed: %v", err)
+	}
+	text3 := textContent(res3.Content[0])
+	if strings.Contains(text3, "[Active plan:") {
+		t.Errorf("expected active plan anchor to clear after commit, got:\n%s", text3)
+	}
+}

@@ -104,3 +104,22 @@ Here is a list of things:
 		})
 	}
 }
+
+func TestParseTaskProgressNextPendingAndLines(t *testing.T) {
+	tasks := `
+- [x] 1. Setup schema
+- [ ] 2. Build anchor helper
+* [ ] 3. Wire into MCP respond
+`
+	prog := ParseTaskProgress(tasks)
+	if prog.NextPending != "2. Build anchor helper" {
+		t.Fatalf("expected NextPending '2. Build anchor helper', got %q", prog.NextPending)
+	}
+	lines := PendingTaskLines(tasks, 2)
+	if len(lines) != 2 || lines[0] != "2. Build anchor helper" || lines[1] != "3. Wire into MCP respond" {
+		t.Fatalf("unexpected PendingTaskLines: %#v", lines)
+	}
+	if allDone := ParseTaskProgress("- [x] Done"); allDone.NextPending != "" {
+		t.Fatalf("expected empty NextPending when all done, got %q", allDone.NextPending)
+	}
+}

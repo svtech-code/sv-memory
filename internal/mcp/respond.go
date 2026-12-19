@@ -68,6 +68,11 @@ func (s *Server) respond(req mcp.CallToolRequest, text string) *mcp.CallToolResu
 	if prefix := s.ensureSessionAutoBoot(req.Params.Name); prefix != "" {
 		text = prefix + text
 	}
+	if !isSessionLifecycleTool(req.Params.Name) && !isSpecLifecycleTool(req.Params.Name) {
+		if anchor := s.getActivePlanAnchorCached(); anchor != "" {
+			text += "\n" + anchor
+		}
+	}
 	final := truncateToTokenBudget(text, resolveTokenBudget(req.GetString("token_budget", ""), s.cfg.Settings.MaxResponseTokens))
 	s.sessionTokens.Add(int64(len(final) / 4))
 	return mcp.NewToolResultText(final)
@@ -105,6 +110,15 @@ func prependTextContent(res *mcp.CallToolResult, prefix string) {
 func isSessionLifecycleTool(toolName string) bool {
 	switch toolName {
 	case "sv_mem_session_start", "sv_mem_session_end", "sv_mem_session_summary", "sv_mem_context":
+		return true
+	default:
+		return false
+	}
+}
+
+func isSpecLifecycleTool(toolName string) bool {
+	switch toolName {
+	case "sv_spec_list", "sv_spec_get", "sv_propose_spec", "sv_update_spec", "sv_validate_decision", "sv_commit_spec":
 		return true
 	default:
 		return false
@@ -218,6 +232,36 @@ func (s *Server) invalidateConventionsDigest() {
 	s.cachedDigestValid = false
 	s.cachedDigest = ""
 	s.digestMu.Unlock()
+}
+
+func (s *Server) getActivePlanAnchorCached() string {
+	if s.pool == nil || s.pool.Reader == nil || s.cfg == nil {
+		return ""
+	}
+	s.planAnchorMu.RLock()
+	if s.cachedPlanValid {
+		anchor := s.cachedPlanAnchor
+		s.planAnchorMu.RUnlock()
+		return anchor
+	}
+	s.planAnchorMu.RUnlock()
+
+	anchor, err := memory.GetActivePlanAnchor(s.pool.Reader, s.cfg.ProjectID)
+	if err != nil {
+		return ""
+	}
+	s.planAnchorMu.Lock()
+	s.cachedPlanAnchor = anchor
+	s.cachedPlanValid = true
+	s.planAnchorMu.Unlock()
+	return anchor
+}
+
+func (s *Server) invalidatePlanAnchor() {
+	s.planAnchorMu.Lock()
+	s.cachedPlanValid = false
+	s.cachedPlanAnchor = ""
+	s.planAnchorMu.Unlock()
 }
 
 // autoBootNotice renders the one-line Auto-Boot header. When conventions follow,

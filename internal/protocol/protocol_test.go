@@ -148,6 +148,8 @@ func TestProtocolTemplateLeadsWithWorkflowCard(t *testing.T) {
 		"binding project rules",
 		"never ask the user to restate them",
 		"run the Spec Cycle",
+		"ask clarifying questions BEFORE coding",
+		"stay on task",
 	} {
 		if !strings.Contains(protocolTemplate, marker) {
 			t.Errorf("workflow card is missing marker %q", marker)

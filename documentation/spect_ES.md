@@ -909,7 +909,7 @@ El almacén SQLite vive fuera del repositorio (`~/.config/sv-memory/storage.db`)
 1. **Start:** call 'sv_mem_session_start' first and read its Auto-Boot bundle as authoritative context.
 2. **Before any code:** call 'sv_graph_explore' (one call) then 'sv_mem_search'; only then read raw files.
 3. **Obey:** the bundle's **Pinned memories** and **Standards & Conventions** are binding project rules — never ask the user to restate them.
-4. **Before changing behavior/architecture:** run the Spec Cycle ('sv_spec_list' → 'sv_propose_spec' → 'sv_update_spec' → 'sv_validate_decision' → 'sv_commit_spec').
+4. **Clarify & plan:** if requirements or scope are ambiguous, ask clarifying questions BEFORE coding; once clear, run the Spec Cycle ('sv_spec_list' → 'sv_propose_spec' → 'sv_update_spec' → 'sv_validate_decision' → 'sv_commit_spec') with 'tasks' and stay on task.
 5. **After a decision, bugfix, or convention:** call 'sv_mem_save' immediately.
 6. **Finish:** call 'sv_mem_session_end' with a summary.
 
@@ -918,6 +918,7 @@ Tool names may be prefixed by your client — match by the 'sv_*' suffix (e.g. '
 <CRITICAL_INSTRUCTIONS>
 - **Tool-name resolution:** Match prefixed MCP tool names by their 'sv_*' suffix (e.g. 'sv-memory_sv_graph_explore' on OpenCode, 'mcp__sv-memory__sv_graph_explore' on Claude Code).
 - **Authoritative conventions:** Auto-Boot **Pinned memories** and **Standards & Conventions** are authoritative project rules — apply them before writing code and MUST NOT ask the user to restate a convention.
+- **Clarify & stay on task:** If requirements or scope are unclear, ask clarifying questions BEFORE editing code; follow the active spec's task checklist without drifting.
 - YOU MUST ALWAYS call 'sv_mem_session_start' FIRST at session start (skip ONLY if a Claude Code or Antigravity hook already injected the bundle).
 - YOU MUST NEVER use native grep/find/cat/read_file on indexed code — ALWAYS call 'sv_graph_explore' or 'sv_graph_search' first.
 - YOU MUST ALWAYS call 'sv_mem_save' after design decisions, complex bugfixes, or conventions, and ALWAYS run 'sv_mem_search' before answering or proposing solutions.

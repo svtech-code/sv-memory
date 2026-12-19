@@ -109,6 +109,7 @@ func (s *Server) handleProposeSpec(ctx context.Context, req mcp.CallToolRequest)
 	// Pre-flight check against rules/invariants (deterministic, zero LLM cost).
 	preflight, pfErr := memory.PreflightCheck(s.pool.Reader, s.cfg.ProjectID, title, what, s.cfg.Settings.ConflictThreshold)
 	s.usedSpecFlow.Store(true)
+	s.invalidatePlanAnchor()
 
 	return s.respond(req, renderProposedChange(c, reqSummary, preflight, pfErr)), nil
 }
@@ -193,6 +194,7 @@ func (s *Server) handleUpdateSpec(ctx context.Context, req mcp.CallToolRequest) 
 	}
 
 	s.scheduleSync()
+	s.invalidatePlanAnchor()
 	return s.respond(req, renderUpdatedChange(c, updatedFields)), nil
 }
 
@@ -331,6 +333,7 @@ func (s *Server) advanceToValidated(c *memory.Change, preflight *memory.Prefligh
 	if _, tErr := memory.UpdateChangeStatus(s.pool.Writer, s.cfg.ProjectID, c.ID, memory.ChangeStatusValidated); tErr != nil {
 		return ""
 	}
+	s.invalidatePlanAnchor()
 	return "\n_Status updated to `validated`._"
 }
 
@@ -514,6 +517,7 @@ func (s *Server) handleCommitSpec(ctx context.Context, req mcp.CallToolRequest) 
 	s.wireCommittedChange(c, saved)
 	s.recordCommitConflicts(c, saved, preflight)
 	s.scheduleSync()
+	s.invalidatePlanAnchor()
 
 	return s.respond(req, renderCommittedChange(c, saved, deltas, preflight)), nil
 }
