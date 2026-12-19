@@ -191,3 +191,56 @@ func TestRunAgyPreInvocationStartsSessionAndPeriodicNudge(t *testing.T) {
 		t.Errorf("expected periodic spec nudge at invocationNum=8, got %s", out2.String())
 	}
 }
+
+func TestRunAgyPreToolStrictBypassesExternalAndDocFiles(t *testing.T) {
+	ws, _ := setupAgyTestWorkspace(t)
+	outsideDir := t.TempDir()
+	convID := "conv-bypass-" + t.Name()
+	t.Cleanup(func() {
+		_ = os.Remove(agyStatePath(".sv-memory-agy-strict-", convID, ws))
+	})
+
+	callPreTool := func(toolName string, args map[string]string) agyPreToolResponse {
+		t.Helper()
+		payload, _ := json.Marshal(map[string]interface{}{
+			"conversationId": convID,
+			"workspacePaths": []string{ws},
+			"toolCall": map[string]interface{}{
+				"name":      toolName,
+				"arguments": args,
+			},
+		})
+		var out bytes.Buffer
+		if err := runAgyPreTool(bytes.NewReader(payload), &out, true); err != nil {
+			t.Fatalf("runAgyPreTool(%s): %v", toolName, err)
+		}
+		var resp agyPreToolResponse
+		if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		return resp
+	}
+
+	// 1. External file outside workspace must be allowed without consuming strict flag.
+	if resp := callPreTool("read_file", map[string]string{"Path": filepath.Join(outsideDir, "sv_mem_get.json")}); resp.Decision != "allow" {
+		t.Fatalf("expected external file to be allowed, got %q", resp.Decision)
+	}
+
+	// 2. Non-code doc/config file inside workspace must be allowed without consuming strict flag.
+	if resp := callPreTool("read_file", map[string]string{"Path": filepath.Join(ws, "README.md")}); resp.Decision != "allow" {
+		t.Fatalf("expected README.md to be allowed, got %q", resp.Decision)
+	}
+	if resp := callPreTool("read_file", map[string]string{"Path": filepath.Join(ws, "package.json")}); resp.Decision != "allow" {
+		t.Fatalf("expected package.json to be allowed, got %q", resp.Decision)
+	}
+
+	// 3. First source code read inside workspace must still be denied!
+	if resp := callPreTool("read_file", map[string]string{"Path": filepath.Join(ws, "internal", "app.go")}); resp.Decision != "deny" {
+		t.Fatalf("expected first source read to be denied, got %q", resp.Decision)
+	}
+
+	// 4. Subsequent source code read inside workspace must be allowed.
+	if resp := callPreTool("read_file", map[string]string{"Path": filepath.Join(ws, "internal", "app.go")}); resp.Decision != "allow" {
+		t.Fatalf("expected second source read to be allowed, got %q", resp.Decision)
+	}
+}

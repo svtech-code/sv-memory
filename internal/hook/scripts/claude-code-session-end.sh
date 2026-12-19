@@ -11,5 +11,5 @@ SV=sv-memory
 command -v "$SV" >/dev/null 2>&1 || exit 0
 
 "$SV" session end >/dev/null 2>&1
-echo "💡 sv-memory: Session closed. If you did not save a summary, call sv_mem_session_summary at the start of the next session." >&2
+echo "💡 sv-memory: Session closed. Use sv_mem_context at the start of the next session to resume where you left off." >&2
 exit 0

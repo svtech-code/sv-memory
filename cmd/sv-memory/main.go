@@ -202,6 +202,7 @@ func registerHookCommands() {
 	hooksCmd.AddCommand(hooksStatusCmd)
 	hooksCmd.AddCommand(hooksAgyPreInvocationCmd)
 	hooksCmd.AddCommand(hooksAgyPreToolCmd)
+	hooksCmd.AddCommand(hooksClaudeSessionStartCmd)
 	rootCmd.AddCommand(hooksCmd)
 }
 

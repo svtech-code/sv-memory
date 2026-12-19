@@ -26,7 +26,10 @@ type agyHookPayload struct {
 	WorkspacePaths []string `json:"workspacePaths"`
 	InvocationNum  int      `json:"invocationNum"`
 	ToolCall       struct {
-		Name string `json:"name"`
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments,omitempty"`
+		Args      json.RawMessage `json:"args,omitempty"`
+		Input     json.RawMessage `json:"input,omitempty"`
 	} `json:"toolCall"`
 }
 
@@ -98,6 +101,9 @@ func runAgyPreTool(r io.Reader, w io.Writer, strict bool) error {
 	payload := readAgyPayload(r)
 	ws := resolveAgyWorkspace(payload)
 	if ws == "" || !isAgyReadTool(payload.ToolCall.Name) {
+		return writeJSONLine(w, agyPreToolResponse{Decision: "allow"})
+	}
+	if shouldBypassAgyStrictPath(ws, extractAgyTargetPath(payload)) {
 		return writeJSONLine(w, agyPreToolResponse{Decision: "allow"})
 	}
 
@@ -231,6 +237,81 @@ func resolveAgyWorkspace(p agyHookPayload) string {
 func isAgyReadTool(name string) bool {
 	switch name {
 	case "read_file", "view_file", "grep_search", "list_dir":
+		return true
+	default:
+		return false
+	}
+}
+
+var agyStrictPathKeys = []string{
+	"Path", "path", "file_path", "AbsolutePath", "TargetFile", "DirectoryPath", "SearchPath",
+}
+
+func extractAgyTargetPath(p agyHookPayload) string {
+	for _, raw := range []json.RawMessage{p.ToolCall.Arguments, p.ToolCall.Args, p.ToolCall.Input} {
+		if len(raw) == 0 {
+			continue
+		}
+		var obj map[string]interface{}
+		if err := json.Unmarshal(raw, &obj); err != nil {
+			var encoded string
+			if sErr := json.Unmarshal(raw, &encoded); sErr == nil && encoded != "" {
+				_ = json.Unmarshal([]byte(encoded), &obj)
+			}
+		}
+		for _, k := range agyStrictPathKeys {
+			if val, ok := obj[k].(string); ok && strings.TrimSpace(val) != "" {
+				return strings.TrimSpace(val)
+			}
+		}
+	}
+	return ""
+}
+
+func canonicalPath(p string) string {
+	clean := filepath.Clean(p)
+	if resolved, err := filepath.EvalSymlinks(clean); err == nil {
+		return resolved
+	}
+	var tail []string
+	cur := clean
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return clean
+		}
+		tail = append([]string{filepath.Base(cur)}, tail...)
+		if resolved, err := filepath.EvalSymlinks(parent); err == nil {
+			parts := append([]string{resolved}, tail...)
+			return filepath.Join(parts...)
+		}
+		cur = parent
+	}
+}
+
+func shouldBypassAgyStrictPath(ws, target string) bool {
+	if target == "" {
+		return false
+	}
+	absWS, err := filepath.Abs(ws)
+	if err != nil {
+		return false
+	}
+	absWS = canonicalPath(absWS)
+
+	absTarget := target
+	if !filepath.IsAbs(absTarget) {
+		absTarget = filepath.Join(absWS, absTarget)
+	}
+	absTarget = canonicalPath(absTarget)
+
+	rel, err := filepath.Rel(absWS, absTarget)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return true
+	}
+
+	switch strings.ToLower(filepath.Ext(absTarget)) {
+	case ".md", ".markdown", ".json", ".jsonc", ".yaml", ".yml", ".toml", ".txt", ".env", ".gitignore", ".lock", ".csv", ".xml", ".ini", ".cfg":
 		return true
 	default:
 		return false

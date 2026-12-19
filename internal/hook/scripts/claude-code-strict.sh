@@ -30,10 +30,12 @@ sv_mem_hash() {
   { md5sum 2>/dev/null || md5 -q 2>/dev/null || shasum -a 256 2>/dev/null; } | cut -d' ' -f1
 }
 
-# --- Explicit opt-out: never nudge or block. ---
+# --- Explicit opt-out or uninitialized project: never nudge or block. ---
 if [ -n "${SV_MEMORY_STRICT_DISABLE:-}" ]; then
   exit 0
 fi
+[ -n "${CLAUDE_PROJECT_DIR:-}" ] && cd "$CLAUDE_PROJECT_DIR" 2>/dev/null
+[ -d ".sv-memory" ] || exit 0
 
 TOOL_NAME="${CLAUDE_TOOL_CALL_NAME:-}"
 
@@ -49,13 +51,13 @@ case "$TOOL_NAME" in
     if [ ! -f "$FLAG_FILE" ]; then
       touch "$FLAG_FILE"
       echo "🔍 sv-memory (strict): This is your first file read this session."
-      echo "Before reading source files directly, please query the dependency graph using sv_graph_query or check past decisions via sv_mem_search."
+      echo "Before reading source files directly, please query the dependency graph using sv_graph_explore or check past decisions via sv_mem_search."
       echo "sv-memory combines structural code graphs with persistent decision memory — using it first saves tokens and provides richer context."
       FIRST_READ=1
     fi
 
     if [ -z "$FIRST_READ" ]; then
-      echo "💡 sv-memory: Consider using sv_graph_query or sv_mem_search before file reads for token-efficient context."
+      echo "💡 sv-memory: Consider using sv_graph_explore or sv_mem_search before file reads for token-efficient context."
     fi
     ;;
   Write|Edit)

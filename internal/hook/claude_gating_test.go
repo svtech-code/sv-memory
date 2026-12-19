@@ -24,6 +24,8 @@ func TestClaudeLifecycleHooksNoopWithoutMarker(t *testing.T) {
 		"scripts/claude-code-user-prompt-submit.sh",
 		"scripts/claude-code-precompact.sh",
 		"scripts/claude-code-subagent-stop.sh",
+		"scripts/claude-code-strict.sh",
+		"scripts/claude-code-soft.sh",
 	}
 
 	for _, name := range scripts {
@@ -38,7 +40,7 @@ func TestClaudeLifecycleHooksNoopWithoutMarker(t *testing.T) {
 
 		cmd := exec.Command("bash", scriptPath)
 		cmd.Dir = uninitDir
-		cmd.Env = append(os.Environ(), "CLAUDE_PROJECT_DIR="+uninitDir, "PROMPT=hello")
+		cmd.Env = append(os.Environ(), "CLAUDE_PROJECT_DIR="+uninitDir, "PROMPT=hello", "CLAUDE_TOOL_CALL_NAME=Read")
 		var outBuf, errBuf bytes.Buffer
 		cmd.Stdout = &outBuf
 		cmd.Stderr = &errBuf

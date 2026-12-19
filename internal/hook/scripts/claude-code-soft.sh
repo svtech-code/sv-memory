@@ -27,11 +27,14 @@ sv_mem_hash() {
   { md5sum 2>/dev/null || md5 -q 2>/dev/null || shasum -a 256 2>/dev/null; } | cut -d' ' -f1
 }
 
+[ -n "${CLAUDE_PROJECT_DIR:-}" ] && cd "$CLAUDE_PROJECT_DIR" 2>/dev/null
+[ -d ".sv-memory" ] || exit 0
+
 TOOL_NAME="${CLAUDE_TOOL_CALL_NAME:-}"
 
 case "$TOOL_NAME" in
   Read|Glob|Grep)
-    echo "💡 sv-memory: Before reading files, consider using sv_mem_search (for past decisions/bugs) or sv_graph_query (for dependency context). This saves tokens and gives better architectural awareness."
+    echo "💡 sv-memory: Before reading files, consider using sv_mem_search (for past decisions/bugs) or sv_graph_explore (for dependency context). This saves tokens and gives better architectural awareness."
     ;;
 esac
 
