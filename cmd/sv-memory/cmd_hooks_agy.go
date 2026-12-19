@@ -206,6 +206,7 @@ func openAgyProjectDB(ws string) (*config.Config, *sql.DB, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	_ = db.MigrateProjectID(database, cfg.LegacyProjectID, cfg.ProjectID, cfg.ProjName, cfg.ProjPath)
 	return cfg, database, nil
 }
 

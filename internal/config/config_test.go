@@ -53,6 +53,42 @@ func TestGenerateProjectID(t *testing.T) {
 	}
 }
 
+func TestGenerateProjectIDPortableHome(t *testing.T) {
+	homeA := t.TempDir()
+	homeB := t.TempDir()
+	repoA := filepath.Join(homeA, ".work", "svtech", "sv-memory")
+	repoB := filepath.Join(homeB, ".work", "svtech", "sv-memory")
+	if err := os.MkdirAll(repoA, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(repoB, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("HOME", homeA)
+	t.Setenv("USERPROFILE", homeA)
+	idA := GenerateProjectID(repoA)
+	if got := PortableProjectPath(repoA); got != "~/.work/svtech/sv-memory" {
+		t.Fatalf("expected portable path ~/.work/svtech/sv-memory, got %q", got)
+	}
+
+	t.Setenv("HOME", homeB)
+	t.Setenv("USERPROFILE", homeB)
+	idB := GenerateProjectID(repoB)
+
+	if idA != idB {
+		t.Fatalf("expected identical portable ProjectID across homes: %s != %s", idA, idB)
+	}
+	if LegacyProjectID(repoA) == LegacyProjectID(repoB) {
+		t.Fatal("expected distinct legacy ProjectIDs for different absolute home paths")
+	}
+
+	outside := "/opt/shared/repo"
+	if GenerateProjectID(outside) != LegacyProjectID(outside) {
+		t.Errorf("expected outside-$HOME path to match LegacyProjectID: %s != %s", GenerateProjectID(outside), LegacyProjectID(outside))
+	}
+}
+
 func TestGetGitRootFallback(t *testing.T) {
 	// Test GetGitRoot when not in a Git repository or using a temporary directory
 	tempDir, err := os.MkdirTemp("", "sv-mem-config-test")

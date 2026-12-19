@@ -329,3 +329,90 @@ func TestMigrateGraphEdgesCompositePK(t *testing.T) {
 		t.Fatalf("re-run migration: %v", err)
 	}
 }
+
+func TestMigrateProjectIDFullTablesAndIdempotent(t *testing.T) {
+	database, err := InitDB(filepath.Join(t.TempDir(), "migrate_proj.db"))
+	if err != nil {
+		t.Fatalf("InitDB: %v", err)
+	}
+	defer database.Close()
+
+	oldID := "legacy-abs-id"
+	newID := "portable-home-id"
+
+	if regErr := RegisterProject(database, oldID, "demo", "/Users/alice/work/demo"); regErr != nil {
+		t.Fatalf("RegisterProject old: %v", regErr)
+	}
+
+	seedStmts := []string{
+		`INSERT INTO sessions (id, project_id, directory, status) VALUES ('s1', ?, '/Users/alice/work/demo', 'active')`,
+		`INSERT INTO memories (id, project_id, session_id, category, what, why, learned) VALUES ('m1', ?, 's1', 'decision', 'w1', 'y1', 'l1')`,
+		`INSERT INTO memories (id, project_id, session_id, category, what, why, learned) VALUES ('m2', ?, 's1', 'standard', 'w2', 'y2', 'l2')`,
+		`INSERT INTO memory_relations (id, project_id, source_id, target_id, relation_type) VALUES ('r1', ?, 'm1', 'm2', 'relates_to')`,
+		`INSERT INTO user_prompts (id, project_id, session_id, content) VALUES ('p1', ?, 's1', 'hello')`,
+		`INSERT INTO changes (id, project_id, slug, title, what) VALUES ('c1', ?, 'slug-1', 'Title', 'Body')`,
+		`INSERT INTO spec_requirements (id, project_id, change_id, capability_path, delta_op, requirement) VALUES ('sr1', ?, 'c1', 'cap/a', 'ADDED', 'Req 1')`,
+		`INSERT INTO spec_capabilities (id, project_id, capability_path, requirement) VALUES ('sc1', ?, 'cap/a', 'Req 0')`,
+		`INSERT INTO graph_nodes (id, project_id, node_type, label, path, metadata) VALUES ('a.go', ?, 'file', 'a.go', 'a.go', '{}')`,
+		`INSERT INTO graph_nodes (id, project_id, node_type, label, path, metadata) VALUES ('b.go', ?, 'file', 'b.go', 'b.go', '{}')`,
+		`INSERT INTO graph_edges (id, project_id, source_id, target_id, relation_type, confidence) VALUES ('e1', ?, 'a.go', 'b.go', 'imports', 'EXTRACTED')`,
+		`INSERT INTO graph_files_meta (project_id, path, mtime_ms, size) VALUES (?, 'a.go', 123, 45)`,
+	}
+	for _, stmt := range seedStmts {
+		if _, execErr := database.Exec(stmt, oldID); execErr != nil {
+			t.Fatalf("seed %s: %v", stmt, execErr)
+		}
+	}
+
+	// Pre-seed a conflicting node/change on newID to verify OR IGNORE merge safety.
+	if regErr := RegisterProject(database, newID, "demo", "/Users/bob/work/demo"); regErr != nil {
+		t.Fatalf("RegisterProject new: %v", regErr)
+	}
+	if _, execErr := database.Exec(`INSERT INTO graph_nodes (id, project_id, node_type, label, path, metadata) VALUES ('a.go', ?, 'file', 'a.go', 'a.go', '{}')`, newID); execErr != nil {
+		t.Fatalf("seed conflict node: %v", execErr)
+	}
+
+	if migErr := MigrateProjectID(database, oldID, newID, "demo", "/Users/bob/work/demo"); migErr != nil {
+		t.Fatalf("MigrateProjectID: %v", migErr)
+	}
+
+	var oldCount int
+	if qErr := database.QueryRow("SELECT COUNT(*) FROM projects WHERE id = ?", oldID).Scan(&oldCount); qErr != nil || oldCount != 0 {
+		t.Fatalf("expected old project deleted, count=%d err=%v", oldCount, qErr)
+	}
+
+	var newPath string
+	if qErr := database.QueryRow("SELECT path FROM projects WHERE id = ?", newID).Scan(&newPath); qErr != nil || newPath != "/Users/bob/work/demo" {
+		t.Fatalf("expected updated path on newID, got %q (err=%v)", newPath, qErr)
+	}
+
+	checks := []struct {
+		table string
+		want  int
+	}{
+		{"memories", 2},
+		{"sessions", 1},
+		{"memory_relations", 1},
+		{"user_prompts", 1},
+		{"changes", 1},
+		{"spec_requirements", 1},
+		{"spec_capabilities", 1},
+		{"graph_nodes", 2},
+		{"graph_edges", 1},
+		{"graph_files_meta", 1},
+	}
+	for _, chk := range checks {
+		var cnt int
+		if qErr := database.QueryRow("SELECT COUNT(*) FROM "+chk.table+" WHERE project_id = ?", newID).Scan(&cnt); qErr != nil {
+			t.Fatalf("count %s: %v", chk.table, qErr)
+		}
+		if cnt != chk.want {
+			t.Errorf("%s: expected %d row(s) under %s, got %d", chk.table, chk.want, newID, cnt)
+		}
+	}
+
+	// Idempotent re-run must succeed cleanly.
+	if migErr := MigrateProjectID(database, oldID, newID, "demo", "/Users/bob/work/demo"); migErr != nil {
+		t.Fatalf("idempotent MigrateProjectID: %v", migErr)
+	}
+}

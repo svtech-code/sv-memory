@@ -16,10 +16,11 @@ import (
 
 // Config holds configuration parameters for sv-memory.
 type Config struct {
-	DBPath    string
-	ProjectID string
-	ProjName  string
-	ProjPath  string
+	DBPath          string
+	ProjectID       string
+	LegacyProjectID string
+	ProjName        string
+	ProjPath        string
 
 	// Initialized reports whether ProjPath is an initialized sv-memory project
 	// (contains .sv-memory/ and is not a denylisted location such as $HOME or
@@ -423,9 +424,36 @@ func GetGitRoot(cwd string) (string, error) {
 	return out, nil
 }
 
-// GenerateProjectID generates a stable hash for a given project path.
-func GenerateProjectID(projPath string) string {
+// LegacyProjectID computes the pre-v0.31 project ID by hashing the cleaned
+// absolute path directly. Used to auto-migrate existing SQLite projects to the
+// portable $HOME-normalized ProjectID.
+func LegacyProjectID(projPath string) string {
 	hash := sha256.Sum256([]byte(filepath.Clean(projPath)))
+	return hex.EncodeToString(hash[:])[:16]
+}
+
+// PortableProjectPath normalizes projPath relative to the user's home
+// directory ("~/<slash-rel>") when projPath resides inside $HOME, so the
+// resulting ProjectID is identical across machines, usernames, and OSes that
+// share the same relative directory layout under $HOME. Paths outside $HOME
+// keep their cleaned slash-normalized form.
+func PortableProjectPath(projPath string) string {
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		canonHome := canonicalPath(home)
+		canonProj := canonicalPath(projPath)
+		if canonHome != "" && canonProj != "" {
+			if rel, rErr := filepath.Rel(canonHome, canonProj); rErr == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return "~/" + filepath.ToSlash(rel)
+			}
+		}
+	}
+	return filepath.ToSlash(filepath.Clean(projPath))
+}
+
+// GenerateProjectID generates a stable hash for a given project path,
+// normalizing $HOME prefixes to "~/" for cross-machine portability.
+func GenerateProjectID(projPath string) string {
+	hash := sha256.Sum256([]byte(PortableProjectPath(projPath)))
 	return hex.EncodeToString(hash[:])[:16] // Keep it a clean 16-character hex string
 }
 
@@ -457,14 +485,16 @@ func LoadConfig(cwd string) (*Config, error) {
 
 	projName := filepath.Base(gitRoot)
 	projID := GenerateProjectID(gitRoot)
+	legacyID := LegacyProjectID(gitRoot)
 
 	return &Config{
-		DBPath:      dbPath,
-		ProjectID:   projID,
-		ProjName:    projName,
-		ProjPath:    gitRoot,
-		Initialized: IsProjectInitialized(gitRoot),
-		Settings:    loadSettings(),
+		DBPath:          dbPath,
+		ProjectID:       projID,
+		LegacyProjectID: legacyID,
+		ProjName:        projName,
+		ProjPath:        gitRoot,
+		Initialized:     IsProjectInitialized(gitRoot),
+		Settings:        loadSettings(),
 	}, nil
 }
 

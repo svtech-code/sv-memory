@@ -161,6 +161,10 @@ func ConsolidateProjects(db *sql.DB, sourceID, targetID string) (movedMemories i
 	}
 	defer tx.Rollback()
 
+	if _, fkErr := tx.Exec("PRAGMA defer_foreign_keys = ON"); fkErr != nil {
+		return 0, 0, fmt.Errorf("failed setting defer_foreign_keys: %w", fkErr)
+	}
+
 	res, err := tx.Exec("UPDATE memories SET project_id=? WHERE project_id=?", targetID, sourceID)
 	if err != nil {
 		return 0, 0, fmt.Errorf("failed to move memories: %w", err)
@@ -175,20 +179,20 @@ func ConsolidateProjects(db *sql.DB, sourceID, targetID string) (movedMemories i
 	sessN, _ := res.RowsAffected()
 	movedSessions = int(sessN)
 
-	if _, err := tx.Exec("UPDATE memory_relations SET project_id=? WHERE project_id=?", targetID, sourceID); err != nil {
-		return 0, 0, fmt.Errorf("failed to move relations: %w", err)
+	extraStmts := []string{
+		"UPDATE memory_relations SET project_id=? WHERE project_id=?",
+		"UPDATE user_prompts SET project_id=? WHERE project_id=?",
+		"UPDATE OR IGNORE changes SET project_id=? WHERE project_id=?",
+		"UPDATE spec_requirements SET project_id=? WHERE project_id=?",
+		"UPDATE OR IGNORE spec_capabilities SET project_id=? WHERE project_id=?",
+		"UPDATE OR IGNORE graph_nodes SET project_id=? WHERE project_id=?",
+		"UPDATE OR IGNORE graph_edges SET project_id=? WHERE project_id=?",
+		"UPDATE OR IGNORE graph_files_meta SET project_id=? WHERE project_id=?",
 	}
-
-	if _, err := tx.Exec("UPDATE graph_nodes SET project_id=? WHERE project_id=?", targetID, sourceID); err != nil {
-		return 0, 0, fmt.Errorf("failed to move graph nodes: %w", err)
-	}
-
-	if _, err := tx.Exec("UPDATE graph_edges SET project_id=? WHERE project_id=?", targetID, sourceID); err != nil {
-		return 0, 0, fmt.Errorf("failed to move graph edges: %w", err)
-	}
-
-	if _, err := tx.Exec("UPDATE graph_files_meta SET project_id=? WHERE project_id=?", targetID, sourceID); err != nil {
-		return 0, 0, fmt.Errorf("failed to move graph file metadata: %w", err)
+	for _, stmt := range extraStmts {
+		if _, err := tx.Exec(stmt, targetID, sourceID); err != nil {
+			return 0, 0, fmt.Errorf("failed consolidating (%s): %w", stmt, err)
+		}
 	}
 
 	if _, err := tx.Exec("DELETE FROM projects WHERE id=?", sourceID); err != nil {

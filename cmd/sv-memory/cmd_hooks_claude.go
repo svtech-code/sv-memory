@@ -58,6 +58,7 @@ func runClaudeSessionStart(w io.Writer, projectDir string) error {
 		return nil
 	}
 	defer database.Close()
+	_ = db.MigrateProjectID(database, cfg.LegacyProjectID, cfg.ProjectID, cfg.ProjName, cfg.ProjPath)
 
 	if cfg.Settings.StaleSessionHours > 0 {
 		_, _ = memory.CloseStaleSessions(database, cfg.ProjectID, time.Duration(cfg.Settings.StaleSessionHours)*time.Hour)
