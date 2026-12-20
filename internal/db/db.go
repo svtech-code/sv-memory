@@ -64,6 +64,12 @@ func MigrateProjectID(db *sql.DB, oldID, newID, name, projPath string) error {
 		return fmt.Errorf("failed setting defer_foreign_keys: %w", err)
 	}
 
+	// Release the UNIQUE(path) constraint on oldID before inserting newID,
+	// without deleting oldID yet (which would trigger ON DELETE CASCADE).
+	if _, err := tx.Exec("UPDATE projects SET path = ? WHERE id = ?", "__migrating__:"+oldID, oldID); err != nil {
+		return fmt.Errorf("failed releasing legacy project path %s: %w", oldID, err)
+	}
+
 	if _, err := tx.Exec(`
 		INSERT INTO projects (id, name, path)
 		VALUES (?, ?, ?)

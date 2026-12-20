@@ -58,7 +58,9 @@ func withProject(fn func(cfg *config.Config, database *sql.DB) error) error {
 		return err
 	}
 	defer database.Close()
-	_ = db.MigrateProjectID(database, cfg.LegacyProjectID, cfg.ProjectID, cfg.ProjName, cfg.ProjPath)
+	if err := db.MigrateProjectID(database, cfg.LegacyProjectID, cfg.ProjectID, cfg.ProjName, cfg.ProjPath); err != nil {
+		return err
+	}
 	return fn(cfg, database)
 }
 

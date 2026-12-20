@@ -107,7 +107,9 @@ var initCmd = &cobra.Command{
 		}
 		defer database.Close()
 
-		_ = db.MigrateProjectID(database, cfg.LegacyProjectID, cfg.ProjectID, cfg.ProjName, cfg.ProjPath)
+		if err := db.MigrateProjectID(database, cfg.LegacyProjectID, cfg.ProjectID, cfg.ProjName, cfg.ProjPath); err != nil {
+			return err
+		}
 
 		// 2. Register project in database
 		err = db.RegisterProject(database, cfg.ProjectID, cfg.ProjName, cfg.ProjPath)
@@ -312,7 +314,9 @@ var mcpCmd = &cobra.Command{
 		}
 		defer pool.Close()
 
-		_ = db.MigrateProjectID(pool.Writer, cfg.LegacyProjectID, cfg.ProjectID, cfg.ProjName, cfg.ProjPath)
+		if err := db.MigrateProjectID(pool.Writer, cfg.LegacyProjectID, cfg.ProjectID, cfg.ProjName, cfg.ProjPath); err != nil {
+			return err
+		}
 
 		// Register project in DB to ensure it exists
 		err = db.RegisterProject(pool.Writer, cfg.ProjectID, cfg.ProjName, cfg.ProjPath)

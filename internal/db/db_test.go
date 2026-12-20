@@ -416,3 +416,76 @@ func TestMigrateProjectIDFullTablesAndIdempotent(t *testing.T) {
 		t.Fatalf("idempotent MigrateProjectID: %v", migErr)
 	}
 }
+
+func TestMigrateProjectIDSamePath(t *testing.T) {
+	database, err := InitDB(filepath.Join(t.TempDir(), "migrate_same_path.db"))
+	if err != nil {
+		t.Fatalf("InitDB: %v", err)
+	}
+	defer database.Close()
+
+	oldID := "legacy-same-path-id"
+	newID := "portable-same-path-id"
+	samePath := "/Users/alice/work/sv-memory"
+
+	if regErr := RegisterProject(database, oldID, "sv-memory", samePath); regErr != nil {
+		t.Fatalf("RegisterProject old: %v", regErr)
+	}
+
+	seedStmts := []string{
+		`INSERT INTO sessions (id, project_id, directory, status) VALUES ('s1', ?, '/Users/alice/work/sv-memory', 'active')`,
+		`INSERT INTO memories (id, project_id, session_id, category, what, why, learned) VALUES ('m1', ?, 's1', 'decision', 'w1', 'y1', 'l1')`,
+		`INSERT INTO changes (id, project_id, slug, title, what) VALUES ('c1', ?, 'slug-1', 'Title', 'Body')`,
+		`INSERT INTO graph_nodes (id, project_id, node_type, label, path, metadata) VALUES ('a.go', ?, 'file', 'a.go', 'a.go', '{}')`,
+		`INSERT INTO graph_nodes (id, project_id, node_type, label, path, metadata) VALUES ('b.go', ?, 'file', 'b.go', 'b.go', '{}')`,
+		`INSERT INTO graph_edges (id, project_id, source_id, target_id, relation_type, confidence) VALUES ('e1', ?, 'a.go', 'b.go', 'imports', 'EXTRACTED')`,
+	}
+	for _, stmt := range seedStmts {
+		if _, execErr := database.Exec(stmt, oldID); execErr != nil {
+			t.Fatalf("seed %s: %v", stmt, execErr)
+		}
+	}
+
+	// Same-machine upgrade: newID is not registered yet and shares samePath with oldID.
+	if migErr := MigrateProjectID(database, oldID, newID, "sv-memory", samePath); migErr != nil {
+		t.Fatalf("MigrateProjectID same path: %v", migErr)
+	}
+
+	// Subsequent RegisterProject (as run by sv-memory init) must also succeed.
+	if regErr := RegisterProject(database, newID, "sv-memory", samePath); regErr != nil {
+		t.Fatalf("RegisterProject new after migration: %v", regErr)
+	}
+
+	var oldCount int
+	if qErr := database.QueryRow("SELECT COUNT(*) FROM projects WHERE id = ?", oldID).Scan(&oldCount); qErr != nil || oldCount != 0 {
+		t.Fatalf("expected old project deleted, count=%d err=%v", oldCount, qErr)
+	}
+
+	var newPath string
+	if qErr := database.QueryRow("SELECT path FROM projects WHERE id = ?", newID).Scan(&newPath); qErr != nil || newPath != samePath {
+		t.Fatalf("expected path %q on newID, got %q (err=%v)", samePath, newPath, qErr)
+	}
+
+	for _, table := range []string{"sessions", "memories", "changes", "graph_edges"} {
+		var cnt int
+		if qErr := database.QueryRow("SELECT COUNT(*) FROM "+table+" WHERE project_id = ?", newID).Scan(&cnt); qErr != nil {
+			t.Fatalf("count %s: %v", table, qErr)
+		}
+		if cnt != 1 {
+			t.Errorf("%s: expected 1 row under %s, got %d", table, newID, cnt)
+		}
+	}
+
+	var nodeCnt int
+	if qErr := database.QueryRow("SELECT COUNT(*) FROM graph_nodes WHERE project_id = ?", newID).Scan(&nodeCnt); qErr != nil {
+		t.Fatalf("count graph_nodes: %v", qErr)
+	}
+	if nodeCnt != 2 {
+		t.Errorf("graph_nodes: expected 2 rows under %s, got %d", newID, nodeCnt)
+	}
+
+	// Idempotent re-run must succeed cleanly.
+	if migErr := MigrateProjectID(database, oldID, newID, "sv-memory", samePath); migErr != nil {
+		t.Fatalf("idempotent MigrateProjectID same path: %v", migErr)
+	}
+}
