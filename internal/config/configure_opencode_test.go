@@ -10,7 +10,7 @@ import (
 func TestConfigureOpenCodeAddsInstructionsIdempotently(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "opencode.json")
-	initial := `{"instructions":["CONTRIBUTING.md"],"mcp":{"other":{"type":"local"}}}`
+	initial := `{"instructions":["CONTRIBUTING.md"],"mcp":{"servers":{"context7":{"type":"local","command":["bunx","-y","@upstash/context7-mcp"]}},"sv-memory":{"type":"local","command":["/old/sv-memory","mcp"],"enabled":true},"other":{"type":"local"}}}`
 	if err := os.WriteFile(cfgPath, []byte(initial), 0644); err != nil {
 		t.Fatalf("write initial: %v", err)
 	}
@@ -39,11 +39,32 @@ func TestConfigureOpenCodeAddsInstructionsIdempotently(t *testing.T) {
 	if parsed.Instructions[0] != "CONTRIBUTING.md" || parsed.Instructions[1] != ".sv-memory/conventions.md" {
 		t.Errorf("unexpected instructions: %v", parsed.Instructions)
 	}
-	if _, ok := parsed.MCP["sv-memory"]; !ok {
-		t.Errorf("expected mcp.sv-memory entry")
+	if _, ok := parsed.MCP["sv-memory"]; ok {
+		t.Errorf("expected legacy top-level mcp.sv-memory entry removed")
 	}
 	if _, ok := parsed.MCP["other"]; !ok {
 		t.Errorf("expected existing mcp.other entry preserved")
+	}
+	servers, ok := parsed.MCP["servers"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("expected mcp.servers map, got %T", parsed.MCP["servers"])
+	}
+	if _, hasCtx := servers["context7"]; !hasCtx {
+		t.Errorf("expected existing mcp.servers.context7 entry preserved")
+	}
+	svEntry, ok := servers["sv-memory"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("expected mcp.servers.sv-memory entry, got %T", servers["sv-memory"])
+	}
+	if svEntry["type"] != "local" {
+		t.Errorf("unexpected type: %v", svEntry["type"])
+	}
+	if _, hasEnabled := svEntry["enabled"]; hasEnabled {
+		t.Errorf("expected no deprecated/invalid 'enabled' field in mcp.servers.sv-memory")
+	}
+	cmdSlice, ok := svEntry["command"].([]interface{})
+	if !ok || len(cmdSlice) != 2 || cmdSlice[0] != "/usr/local/bin/sv-memory" || cmdSlice[1] != "mcp" {
+		t.Errorf("unexpected command: %v", svEntry["command"])
 	}
 }
 
@@ -74,8 +95,12 @@ func TestConfigureOpenCodeSupportsJSONCCommentsAndRejectsMalformed(t *testing.T)
 	if _, ok := mcpMap["other"]; !ok {
 		t.Error("expected existing mcp.other preserved")
 	}
-	if _, ok := mcpMap["sv-memory"]; !ok {
-		t.Error("expected mcp.sv-memory added")
+	if _, ok := mcpMap["sv-memory"]; ok {
+		t.Error("expected legacy mcp.sv-memory absent")
+	}
+	serversMap, _ := mcpMap["servers"].(map[string]interface{})
+	if _, ok := serversMap["sv-memory"]; !ok {
+		t.Error("expected mcp.servers.sv-memory added")
 	}
 
 	// Malformed JSON must error and NOT overwrite the file.

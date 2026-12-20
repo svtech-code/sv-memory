@@ -462,11 +462,22 @@ func configureOpenCode(configPath string, execPath string) error {
 		mcp = make(map[string]interface{})
 	}
 
-	mcp["sv-memory"] = map[string]interface{}{
+	var servers map[string]interface{}
+	if serversRaw, ok := mcp["servers"]; ok {
+		if val, ok := serversRaw.(map[string]interface{}); ok {
+			servers = val
+		}
+	}
+	if servers == nil {
+		servers = make(map[string]interface{})
+	}
+
+	servers["sv-memory"] = map[string]interface{}{
 		"type":    "local",
 		"command": []string{execPath, "mcp"},
-		"enabled": true,
 	}
+	mcp["servers"] = servers
+	delete(mcp, "sv-memory")
 
 	data["mcp"] = mcp
 	ensureOpenCodeInstruction(data, ".sv-memory/conventions.md")
