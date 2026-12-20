@@ -2,9 +2,27 @@ package main
 
 import (
 	"bytes"
+	"fmt"
+	"os"
 	"strings"
 	"testing"
 )
+
+// TestMain isolates HOME and USERPROFILE for the entire cmd/sv-memory test
+// package so no CLI test (existing or future) can ever read or write the
+// developer's real ~/.config/sv-memory/storage.db or global config.
+func TestMain(m *testing.M) {
+	fakeHome, err := os.MkdirTemp("", "sv-memory-cli-test-home-*")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "TestMain: failed to create temp home: %v\n", err)
+		os.Exit(1)
+	}
+	_ = os.Setenv("HOME", fakeHome)
+	_ = os.Setenv("USERPROFILE", fakeHome)
+	code := m.Run()
+	_ = os.RemoveAll(fakeHome)
+	os.Exit(code)
+}
 
 func TestRootCommandCreated(t *testing.T) {
 	if rootCmd == nil {
