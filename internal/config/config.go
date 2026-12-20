@@ -43,6 +43,8 @@ const (
 	DefaultSearchExpandChars      = 300
 	DefaultTimelineWhyChars       = 200
 	DefaultBundleWhyChars         = 300
+	DefaultBundleWhatChars        = 180
+	DefaultBundleRecentDays       = 30
 	DefaultContextPackMaxMemories = 5
 	DefaultConflictThreshold      = 0.45
 	DefaultCompactionIntervalMin  = 60
@@ -110,6 +112,8 @@ type Settings struct {
 	SearchExpandChars      int
 	TimelineWhyChars       int
 	BundleWhyChars         int
+	BundleWhatChars        int
+	BundleRecentDays       int
 	ContextPackMaxMemories int
 	ConflictThreshold      float64
 	GitSyncEnabled         bool
@@ -148,6 +152,8 @@ func DefaultSettings() Settings {
 		SearchExpandChars:      DefaultSearchExpandChars,
 		TimelineWhyChars:       DefaultTimelineWhyChars,
 		BundleWhyChars:         DefaultBundleWhyChars,
+		BundleWhatChars:        DefaultBundleWhatChars,
+		BundleRecentDays:       DefaultBundleRecentDays,
 		ContextPackMaxMemories: DefaultContextPackMaxMemories,
 		ConflictThreshold:      DefaultConflictThreshold,
 		GitSyncEnabled:         false,
@@ -187,6 +193,14 @@ func loadSettings() Settings {
 	}
 	if v := viper.GetInt("bundle_why_chars"); v > 0 {
 		s.BundleWhyChars = v
+	}
+	if v := viper.GetInt("bundle_what_chars"); v > 0 {
+		s.BundleWhatChars = v
+	}
+	if viper.IsSet("bundle_recent_days") {
+		if v := viper.GetInt("bundle_recent_days"); v >= 0 {
+			s.BundleRecentDays = v
+		}
 	}
 	if v := viper.GetInt("context_pack_max_memories"); v > 0 {
 		s.ContextPackMaxMemories = v
@@ -260,6 +274,8 @@ func LoadGlobalAndLocalConfig(projPath string) {
 	viper.SetDefault("search_expand_chars", 300)
 	viper.SetDefault("timeline_why_chars", 200)
 	viper.SetDefault("bundle_why_chars", 300)
+	viper.SetDefault("bundle_what_chars", DefaultBundleWhatChars)
+	viper.SetDefault("bundle_recent_days", DefaultBundleRecentDays)
 	viper.SetDefault("context_pack_max_memories", 5)
 	viper.SetDefault("graph_boost", true)
 	viper.SetDefault("graph_watcher_enabled", true)
@@ -391,6 +407,27 @@ func BundleWhyChars() int {
 		return v
 	}
 	return DefaultBundleWhyChars
+}
+
+// BundleWhatChars returns the configured Auto-Boot title truncation cap
+// for non-standard sections, falling back to DefaultBundleWhatChars.
+func BundleWhatChars() int {
+	if v := viper.GetInt("bundle_what_chars"); v > 0 {
+		return v
+	}
+	return DefaultBundleWhatChars
+}
+
+// BundleRecentDays returns the recency window in days for volatile
+// Auto-Boot sections (Recent Work, Postmortems, Recent Q&A). A value of
+// 0 disables age filtering.
+func BundleRecentDays() int {
+	if viper.IsSet("bundle_recent_days") {
+		if v := viper.GetInt("bundle_recent_days"); v >= 0 {
+			return v
+		}
+	}
+	return DefaultBundleRecentDays
 }
 
 // gitCommandTimeout bounds how long any git helper may wait before giving up.

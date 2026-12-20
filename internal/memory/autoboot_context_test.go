@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/viper"
 	"github.com/svtech-code/sv-memory/internal/db"
 )
 
@@ -715,6 +716,135 @@ func TestGetConventionsDigest(t *testing.T) {
 	} {
 		if !strings.Contains(digest, want) {
 			t.Errorf("digest missing %q, got:\n%s", want, digest)
+		}
+	}
+}
+
+func TestAutoBootBundleTruncatesLongDecisionWhatButPreservesStandard(t *testing.T) {
+	tempDir := t.TempDir()
+	database, err := db.InitDB(filepath.Join(tempDir, "bundle_what_cap.db"))
+	if err != nil {
+		t.Fatalf("InitDB error: %v", err)
+	}
+	defer database.Close()
+
+	const projectID = "proj-what-cap"
+	if err = db.RegisterProject(database, projectID, "WhatCap", tempDir); err != nil {
+		t.Fatalf("RegisterProject error: %v", err)
+	}
+
+	longDecTail := "UNIQUE_DECISION_TAIL_MARKER"
+	longDecWhat := strings.Repeat("d", 260) + " " + longDecTail
+	longStdTail := "UNIQUE_STANDARD_TAIL_MARKER"
+	longStdWhat := strings.Repeat("s", 240) + " " + longStdTail
+
+	if _, err = SaveMemory(database, &Memory{
+		ProjectID: projectID,
+		Category:  "decision",
+		What:      longDecWhat,
+		Why:       "Compactness check",
+		Learned:   "Decisions truncate long what titles",
+	}); err != nil {
+		t.Fatalf("SaveMemory decision: %v", err)
+	}
+	if _, err = SaveMemory(database, &Memory{
+		ProjectID: projectID,
+		Category:  "standard",
+		What:      longStdWhat,
+		Why:       "Standards are authoritative",
+		Learned:   "Preserve full standard title",
+	}); err != nil {
+		t.Fatalf("SaveMemory standard: %v", err)
+	}
+
+	bundle, err := GetAutoBootBundle(context.Background(), database, projectID, AutoBootOptions{})
+	if err != nil {
+		t.Fatalf("GetAutoBootBundle: %v", err)
+	}
+	if strings.Contains(bundle, longDecTail) {
+		t.Errorf("expected long decision what to be truncated, got:\n%s", bundle)
+	}
+	if !strings.Contains(bundle, "... [truncated") {
+		t.Errorf("expected truncation marker in decision title, got:\n%s", bundle)
+	}
+	if !strings.Contains(bundle, longStdTail) {
+		t.Errorf("expected standard what to remain untruncated, got:\n%s", bundle)
+	}
+}
+
+func TestAutoBootBundleVolatileRecencyWindow(t *testing.T) {
+	tempDir := t.TempDir()
+	database, err := db.InitDB(filepath.Join(tempDir, "bundle_recency.db"))
+	if err != nil {
+		t.Fatalf("InitDB error: %v", err)
+	}
+	defer database.Close()
+
+	const projectID = "proj-recency"
+	if err = db.RegisterProject(database, projectID, "Recency", tempDir); err != nil {
+		t.Fatalf("RegisterProject error: %v", err)
+	}
+
+	oldDate := time.Now().AddDate(0, 0, -45)
+	seed := []struct {
+		cat  string
+		what string
+		old  bool
+	}{
+		{"qa", "Recent QA item", false},
+		{"qa", "Stale QA item", true},
+		{"postmortem", "Stale Postmortem item", true},
+		{"bugfix", "Stale Bugfix item", true},
+		{"decision", "Durable Old Decision", true},
+	}
+	for _, s := range seed {
+		m, saveErr := SaveMemory(database, &Memory{
+			ProjectID: projectID,
+			Category:  s.cat,
+			What:      s.what,
+			Why:       "Reason for " + s.what,
+			Learned:   "Lesson for " + s.what,
+		})
+		if saveErr != nil {
+			t.Fatalf("SaveMemory(%s): %v", s.what, saveErr)
+		}
+		if s.old {
+			if _, uErr := database.Exec("UPDATE memories SET created_at = ? WHERE id = ?", oldDate, m.ID); uErr != nil {
+				t.Fatalf("backdate %s: %v", s.what, uErr)
+			}
+		}
+	}
+
+	// Default bundle_recent_days = 30: stale volatile items filtered out,
+	// recent volatile item and durable old decision retained.
+	bundle, err := GetAutoBootBundle(context.Background(), database, projectID, AutoBootOptions{})
+	if err != nil {
+		t.Fatalf("GetAutoBootBundle: %v", err)
+	}
+	if !strings.Contains(bundle, "Recent QA item") {
+		t.Errorf("expected recent QA item in bundle, got:\n%s", bundle)
+	}
+	if !strings.Contains(bundle, "Durable Old Decision") {
+		t.Errorf("expected durable old decision in bundle, got:\n%s", bundle)
+	}
+	for _, stale := range []string{"Stale QA item", "Stale Postmortem item", "Stale Bugfix item"} {
+		if strings.Contains(bundle, stale) {
+			t.Errorf("expected %q to be filtered out by recency window, got:\n%s", stale, bundle)
+		}
+	}
+
+	// Setting bundle_recent_days = 0 disables age filtering.
+	prev := viper.Get("bundle_recent_days")
+	t.Cleanup(func() { viper.Set("bundle_recent_days", prev) })
+	viper.Set("bundle_recent_days", 0)
+
+	bundleAll, err := GetAutoBootBundle(context.Background(), database, projectID, AutoBootOptions{})
+	if err != nil {
+		t.Fatalf("GetAutoBootBundle (recency=0): %v", err)
+	}
+	for _, want := range []string{"Stale Postmortem item", "Stale Bugfix item"} {
+		if !strings.Contains(bundleAll, want) {
+			t.Errorf("expected %q when bundle_recent_days=0, got:\n%s", want, bundleAll)
 		}
 	}
 }

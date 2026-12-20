@@ -64,7 +64,7 @@ var configSetCmd = &cobra.Command{
 				return fmt.Errorf("value %q must be a float", valStr)
 			}
 			val = f
-		case "default_review_limit":
+		case "default_review_limit", "bundle_what_chars", "bundle_why_chars", "bundle_recent_days":
 			var i int
 			if _, scanErr := fmt.Sscanf(valStr, "%d", &i); scanErr != nil {
 				return fmt.Errorf("value %q must be an integer", valStr)
@@ -136,6 +136,7 @@ var configListCmd = &cobra.Command{
 			"default_review_limit", "auto_compaction_enabled",
 			"compaction_interval_minutes", "max_response_tokens",
 			"max_field_chars", "search_expand_chars", "timeline_why_chars", "bundle_why_chars",
+			"bundle_what_chars", "bundle_recent_days",
 			"context_pack_max_memories", "graph_boost", "prune_stale_days",
 			"autoboot_mode", "tool_profile", "require_init",
 		}

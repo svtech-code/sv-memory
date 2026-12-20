@@ -392,23 +392,24 @@ type bundleCandidate struct {
 // on memories, how many candidates to show, and whether the rationale is
 // rendered.
 type bundleSection struct {
-	title   string
-	where   string
-	withWhy bool
-	cap     int
+	title    string
+	where    string
+	withWhy  bool
+	volatile bool
+	cap      int
 }
 
 var autoBootSections = []bundleSection{
-	{title: "Key Architectural Decisions", where: "category IN ('architecture', 'decision')", withWhy: true, cap: 3},
-	{title: "Standards & Conventions", where: "category = 'standard'", withWhy: true, cap: 3},
-	{title: "Recent Work & Known Issues", where: "category IN ('bugfix', 'journal') AND COALESCE(why, '') NOT LIKE 'automatic post-commit capture for %'", withWhy: false, cap: 2},
-	{title: "Active Ideas", where: "category = 'idea' AND what NOT LIKE 'RESUELTO:%'", withWhy: false, cap: 2},
+	{title: "Key Architectural Decisions", where: "category IN ('architecture', 'decision')", withWhy: true, volatile: false, cap: 3},
+	{title: "Standards & Conventions", where: "category = 'standard'", withWhy: true, volatile: false, cap: 3},
+	{title: "Recent Work & Known Issues", where: "category IN ('bugfix', 'journal') AND COALESCE(why, '') NOT LIKE 'automatic post-commit capture for %'", withWhy: false, volatile: true, cap: 2},
+	{title: "Active Ideas", where: "category = 'idea' AND what NOT LIKE 'RESUELTO:%'", withWhy: false, volatile: false, cap: 2},
 	// Postmortems are the most reusable lesson (what went wrong and how to avoid
 	// it), so the single most relevant one is surfaced with its rationale.
-	{title: "Postmortems & Lessons Learned", where: "category = 'postmortem'", withWhy: true, cap: 1},
+	{title: "Postmortems & Lessons Learned", where: "category = 'postmortem'", withWhy: true, volatile: true, cap: 1},
 	// Recent Q&A notes surface the latest resolved question without its full
 	// rationale to keep the bundle compact; the agent drills down if needed.
-	{title: "Recent Q&A", where: "category = 'qa'", withWhy: false, cap: 1},
+	{title: "Recent Q&A", where: "category = 'qa'", withWhy: false, volatile: true, cap: 1},
 }
 
 // GetAutoBootBundle assembles the session-start context bundle. Without a goal
@@ -494,6 +495,8 @@ func collectAutoBootCandidates(db *sql.DB, projectID string, opts AutoBootOption
 	}
 	defer rows.Close()
 
+	volatileCutoff := autoBootVolatileCutoff()
+
 	for rows.Next() {
 		var si int
 		var c bundleCandidate
@@ -509,6 +512,9 @@ func collectAutoBootCandidates(db *sql.DB, projectID string, opts AutoBootOption
 		if t, pErr := parseTime(createdStr); pErr == nil {
 			c.createdAt = t
 		}
+		if isStaleVolatile(autoBootSections[si], c.createdAt, volatileCutoff) {
+			continue
+		}
 		c.section = si
 		bySection[si] = append(bySection[si], c)
 		if opts.Semantic {
@@ -516,6 +522,17 @@ func collectAutoBootCandidates(db *sql.DB, projectID string, opts AutoBootOption
 		}
 	}
 	return bySection, combined
+}
+
+func autoBootVolatileCutoff() time.Time {
+	if days := config.BundleRecentDays(); days > 0 {
+		return time.Now().AddDate(0, 0, -days)
+	}
+	return time.Time{}
+}
+
+func isStaleVolatile(sec bundleSection, createdAt, cutoff time.Time) bool {
+	return sec.volatile && !cutoff.IsZero() && !createdAt.IsZero() && createdAt.Before(cutoff)
 }
 
 // selectAutoBootCandidates selects which candidates to show per section based
@@ -602,6 +619,12 @@ func renderActiveChangesSection(sb *strings.Builder, db *sql.DB, projectID strin
 // The same cap is used by the Auto-Boot bundle and the context-pack renderers.
 func BundleWhyCharsLimit() int {
 	return config.BundleWhyChars()
+}
+
+// BundleWhatCharsLimit returns the configured Auto-Boot title truncation cap
+// for non-standard sections.
+func BundleWhatCharsLimit() int {
+	return config.BundleWhatChars()
 }
 
 // perSectionCaps selects up to each section's cap from its pool. When goalAware
@@ -691,7 +714,12 @@ func semanticSelect(ctx context.Context, db *sql.DB, projectID, goal string, com
 // relevance reason to the rationale when available and withWhy is set.
 func renderBundleCandidates(items []bundleCandidate, withWhy bool, reasons map[string]string) []string {
 	out := make([]string, 0, len(items))
+	whatCap := BundleWhatCharsLimit()
 	for _, c := range items {
+		title := security.SanitizeText(c.what)
+		if c.cat != "standard" {
+			title = TruncateText(title, whatCap)
+		}
 		if withWhy {
 			// Standards surface their learned rule (the actionable convention);
 			// decisions/architecture/postmortems surface their rationale.
@@ -703,9 +731,9 @@ func renderBundleCandidates(items []bundleCandidate, withWhy bool, reasons map[s
 				body += " — " + r
 			}
 			body = TruncateText(security.SanitizeText(body), BundleWhyCharsLimit())
-			out = append(out, fmt.Sprintf("- **[%s] %s** (ID: %s)\n  *%s:* %s", strings.ToUpper(c.cat), security.SanitizeText(c.what), c.id, label, body))
+			out = append(out, fmt.Sprintf("- **[%s] %s** (ID: %s)\n  *%s:* %s", strings.ToUpper(c.cat), title, c.id, label, body))
 		} else {
-			out = append(out, fmt.Sprintf("- **[%s] %s** (ID: %s)", strings.ToUpper(c.cat), security.SanitizeText(c.what), c.id))
+			out = append(out, fmt.Sprintf("- **[%s] %s** (ID: %s)", strings.ToUpper(c.cat), title, c.id))
 		}
 	}
 	return out
