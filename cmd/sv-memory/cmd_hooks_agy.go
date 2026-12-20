@@ -80,6 +80,7 @@ func runAgyPreInvocation(r io.Reader, w io.Writer) error {
 	var msg string
 	if !agyFileExists(stateFile) {
 		_ = os.WriteFile(stateFile, nil, 0600)
+		config.ClearGraphUsedMarker(ws)
 		msg = agyFirstInvocationMessage(ws)
 	} else {
 		msg = agyPeriodicNudgeMessage(ws, payload.InvocationNum)
@@ -92,6 +93,8 @@ func runAgyPreInvocation(r io.Reader, w io.Writer) error {
 		InjectSteps: []agyInjectStep{{SystemMessage: &agySystemMessage{SystemMessage: msg}}},
 	})
 }
+
+const agyGraphUsedWindow = 30 * time.Minute
 
 func runAgyPreTool(r io.Reader, w io.Writer, strict bool) error {
 	if !strict || os.Getenv("SV_MEMORY_STRICT_DISABLE") != "" {
@@ -108,6 +111,10 @@ func runAgyPreTool(r io.Reader, w io.Writer, strict bool) error {
 	}
 
 	flagFile := agyStatePath(".sv-memory-agy-strict-", payload.ConversationID, ws)
+	if !agyFileExists(flagFile) && config.WasGraphUsedRecently(ws, agyGraphUsedWindow) {
+		_ = os.WriteFile(flagFile, nil, 0600)
+		return writeJSONLine(w, agyPreToolResponse{Decision: "allow"})
+	}
 	if !agyFileExists(flagFile) {
 		_ = os.WriteFile(flagFile, nil, 0600)
 		return writeJSONLine(w, agyPreToolResponse{

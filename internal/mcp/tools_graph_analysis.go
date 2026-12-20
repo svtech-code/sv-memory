@@ -10,6 +10,7 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 
+	"github.com/svtech-code/sv-memory/internal/config"
 	"github.com/svtech-code/sv-memory/internal/graph"
 )
 
@@ -320,6 +321,9 @@ func (s *Server) handleGraphSearch(ctx context.Context, req mcp.CallToolRequest)
 	nodeType := req.GetString("node_type", "")
 
 	results := g.SearchNodes(query, nodeType, limit)
+	if s.cfg != nil {
+		config.TouchGraphUsedMarker(s.cfg.ProjPath)
+	}
 
 	var sb strings.Builder
 	if len(results) == 0 {

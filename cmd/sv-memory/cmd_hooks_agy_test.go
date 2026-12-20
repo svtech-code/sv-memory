@@ -247,3 +247,70 @@ func TestRunAgyPreToolStrictBypassesExternalAndDocFiles(t *testing.T) {
 		t.Fatalf("expected second source read to be allowed, got %q", resp.Decision)
 	}
 }
+
+func TestRunAgyPreToolStrictAllowsAfterGraphUsedAndResetsOnNewConversation(t *testing.T) {
+	ws, _ := setupAgyTestWorkspace(t)
+	conv1 := "conv-graph-ok-" + t.Name()
+	conv2 := "conv-new-reset-" + t.Name()
+	t.Cleanup(func() {
+		config.ClearGraphUsedMarker(ws)
+		_ = os.Remove(agyStatePath(".sv-memory-agy-strict-", conv1, ws))
+		_ = os.Remove(agyStatePath(".sv-memory-agy-strict-", conv2, ws))
+		_ = os.Remove(agyStatePath(".sv-memory-agy-boot-", conv2, ws))
+	})
+
+	// 1. Agent queried sv_graph_explore / sv_graph_search before reading source.
+	config.TouchGraphUsedMarker(ws)
+
+	p1, _ := json.Marshal(map[string]interface{}{
+		"conversationId": conv1,
+		"workspacePaths": []string{ws},
+		"toolCall": map[string]interface{}{
+			"name":      "read_file",
+			"arguments": map[string]string{"Path": filepath.Join(ws, "internal", "app.go")},
+		},
+	})
+	var out1 bytes.Buffer
+	if err := runAgyPreTool(bytes.NewReader(p1), &out1, true); err != nil {
+		t.Fatalf("runAgyPreTool #1: %v", err)
+	}
+	var resp1 agyPreToolResponse
+	if err := json.Unmarshal(out1.Bytes(), &resp1); err != nil {
+		t.Fatalf("unmarshal #1: %v", err)
+	}
+	if resp1.Decision != "allow" {
+		t.Fatalf("expected allow when graph was recently queried, got %q", resp1.Decision)
+	}
+
+	// 2. A brand-new conversation boots via PreInvocation -> clears stale marker.
+	bootPayload, _ := json.Marshal(map[string]interface{}{
+		"conversationId": conv2,
+		"workspacePaths": []string{ws},
+		"invocationNum":  1,
+	})
+	var bootOut bytes.Buffer
+	if err := runAgyPreInvocation(bytes.NewReader(bootPayload), &bootOut); err != nil {
+		t.Fatalf("runAgyPreInvocation: %v", err)
+	}
+
+	// 3. First source read in conv2 without querying graph must still deny.
+	p2, _ := json.Marshal(map[string]interface{}{
+		"conversationId": conv2,
+		"workspacePaths": []string{ws},
+		"toolCall": map[string]interface{}{
+			"name":      "read_file",
+			"arguments": map[string]string{"Path": filepath.Join(ws, "internal", "app.go")},
+		},
+	})
+	var out2 bytes.Buffer
+	if err := runAgyPreTool(bytes.NewReader(p2), &out2, true); err != nil {
+		t.Fatalf("runAgyPreTool #2: %v", err)
+	}
+	var resp2 agyPreToolResponse
+	if err := json.Unmarshal(out2.Bytes(), &resp2); err != nil {
+		t.Fatalf("unmarshal #2: %v", err)
+	}
+	if resp2.Decision != "deny" {
+		t.Fatalf("expected deny on new conversation without graph query, got %q", resp2.Decision)
+	}
+}

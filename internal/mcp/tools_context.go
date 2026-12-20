@@ -6,6 +6,7 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 
+	"github.com/svtech-code/sv-memory/internal/config"
 	"github.com/svtech-code/sv-memory/internal/memory"
 )
 
@@ -30,5 +31,8 @@ func (s *Server) handleContextPack(ctx context.Context, req mcp.CallToolRequest)
 	}
 
 	rendered := memory.RenderContextPack(pack, memory.BundleWhyCharsLimit())
+	if s.cfg != nil {
+		config.TouchGraphUsedMarker(s.cfg.ProjPath)
+	}
 	return s.respond(req, rendered+s.nextStepAfterGraphExplore()), nil
 }
