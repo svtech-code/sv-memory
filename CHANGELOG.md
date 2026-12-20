@@ -5,6 +5,11 @@ Releases are tagged `vX.Y.Z`; the CI pipeline builds and publishes them automati
 
 ## [Unreleased]
 
+## [v0.31.1] - 2026-12-19
+
+### Fixed
+- **Same-path legacy `ProjectID` auto-migration**: `db.MigrateProjectID` now releases the `UNIQUE(path)` constraint on the legacy `projects` row (using a temporary sentinel path inside the transaction) before upserting the `$HOME`-normalized `ProjectID`, fixing `UNIQUE constraint failed: projects.path (2067)` during `sv-memory init` on existing projects; explicit CLI/MCP callers also propagate migration errors instead of swallowing them (`d340fdd`, `7122e84`).
+
 ## [v0.31.0] - 2026-12-19
 
 ### Changed
