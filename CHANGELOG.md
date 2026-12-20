@@ -5,6 +5,12 @@ Releases are tagged `vX.Y.Z`; the CI pipeline builds and publishes them automati
 
 ## [Unreleased]
 
+## [v0.32.1] - 2026-12-19
+
+### Fixed
+- **OpenCode v2 MCP schema compliance (`mcp.servers`)**: `configureOpenCode` now writes `sv-memory` under `mcp.servers["sv-memory"]` (`type: "local"`, `command: [execPath, "mcp"]`) without the invalid `enabled` field per `https://opencode.ai/config.json` (`Mcp.LocalConfigEncoded`), preserves existing `mcp.servers` entries and `instructions`, and automatically removes any legacy deprecated top-level `mcp["sv-memory"]` key (`5619d72`).
+- **Zed Editor MCP schema compliance (`context_servers`)**: `configureZed` now writes `sv-memory` under `context_servers["sv-memory"]` (`command`, `args`) per Zed's official `settings.json` schema, preserves existing `context_servers` entries, and migrates/removes legacy `mcp_servers["sv-memory"]` (deleting `mcp_servers` if it becomes empty), with full unit test coverage in `TestConfigureZed` (`7896eb7`).
+
 ## [v0.32.0] - 2026-12-19
 
 ### Added
