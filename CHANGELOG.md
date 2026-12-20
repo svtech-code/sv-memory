@@ -5,6 +5,16 @@ Releases are tagged `vX.Y.Z`; the CI pipeline builds and publishes them automati
 
 ## [Unreleased]
 
+## [v0.32.0] - 2026-12-19
+
+### Added
+- **Auto-Boot compactness & volatile recency window (`bundle_what_chars`, `bundle_recent_days`)**: added `bundle_what_chars` (default `180`) to truncate long non-standard titles in Auto-Boot while preserving authoritative `standard` and pinned titles in full, plus `bundle_recent_days` (default `30`, `0` disables) to filter stale items from volatile Auto-Boot sections (`Recent Work & Known Issues`, `Postmortems & Lessons Learned`, `Recent Q&A`); exposed both keys in `sv-memory configure set` and `sv-memory configure list` (`b5274fa`).
+- **Smart `sv_mem_search` fallback to `match_mode="any"`**: multi-token queries in `hybrid` or `all` mode that yield `0` results automatically retry with `match_mode="any"` and prepend a concise broadened-search notice; `SearchMemoriesHybrid` also incorporates `topic_key` in subword similarity and the `sv_mem_search` schema accurately documents `hybrid` (default), `all`, and `any` (`60b4e7f`).
+
+### Fixed
+- **Antigravity `--strict` false-positive deny after graph queries**: added a workspace-scoped graph-used marker (`config.TouchGraphUsedMarker` / `WasGraphUsedRecently` / `ClearGraphUsedMarker`) touched by `sv_graph_explore` and `sv_graph_search` and cleared on new conversation boot (`agy-preinvocation`), so `agy-pretool --strict` immediately allows source reads when the agent already queried the graph (`8315975`).
+- **CLI test `HOME`/`USERPROFILE` isolation**: isolated `HOME` and `USERPROFILE` in `setupAgyTestWorkspace`, `TestRunClaudeSessionStartUninitializedNoop`, `TestSessionLifecycleCLI`, and added a package-level `TestMain` guard in `cmd/sv-memory/main_test.go` so running `go test ./...` locally can never create temporary projects or sessions in `~/.config/sv-memory/storage.db` (`072b903`, `3f38398`).
+
 ## [v0.31.1] - 2026-12-19
 
 ### Fixed
