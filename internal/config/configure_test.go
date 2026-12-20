@@ -256,3 +256,119 @@ func TestProjectLocalConfigsIncludeProjectFlag(t *testing.T) {
 		t.Errorf("expected %s to contain %s, got:\n%s", codexPath, wantArgs, string(b))
 	}
 }
+
+func TestConfigureZed(t *testing.T) {
+	execPath := "/usr/local/bin/sv-memory"
+
+	// 1. Fresh settings.json creates context_servers["sv-memory"] and no mcp_servers key.
+	freshDir := t.TempDir()
+	freshPath := filepath.Join(freshDir, "settings.json")
+	if err := configureZed(freshPath, execPath); err != nil {
+		t.Fatalf("configureZed fresh failed: %v", err)
+	}
+	rawFresh, err := os.ReadFile(freshPath)
+	if err != nil {
+		t.Fatalf("read fresh: %v", err)
+	}
+	var parsedFresh map[string]interface{}
+	if uErr := json.Unmarshal(rawFresh, &parsedFresh); uErr != nil {
+		t.Fatalf("unmarshal fresh: %v", uErr)
+	}
+	if _, hasLegacy := parsedFresh["mcp_servers"]; hasLegacy {
+		t.Errorf("expected no mcp_servers key in fresh config")
+	}
+	ctxFresh, hasCtx := parsedFresh["context_servers"].(map[string]interface{})
+	if !hasCtx {
+		t.Fatalf("expected context_servers map, got %T", parsedFresh["context_servers"])
+	}
+	svFresh, hasSV := ctxFresh["sv-memory"].(map[string]interface{})
+	if !hasSV {
+		t.Fatalf("expected context_servers.sv-memory, got %T", ctxFresh["sv-memory"])
+	}
+	if svFresh["command"] != execPath {
+		t.Errorf("expected command %q, got %v", execPath, svFresh["command"])
+	}
+	argsFresh, isArgsSlice := svFresh["args"].([]interface{})
+	if !isArgsSlice || len(argsFresh) != 1 || argsFresh[0] != "mcp" {
+		t.Errorf("expected args [mcp], got %v", svFresh["args"])
+	}
+
+	// 2. Existing JSONC with context_servers.other and legacy mcp_servers["sv-memory"] deletes empty mcp_servers.
+	jsoncDir := t.TempDir()
+	jsoncPath := filepath.Join(jsoncDir, "settings.json")
+	jsoncBody := `{
+		// Zed comment
+		"context_servers": {"other": {"command": "node", "args": ["other.js"]}},
+		"mcp_servers": {"sv-memory": {"command": "/old/sv-memory", "args": ["mcp"]}}
+	}`
+	if wErr := os.WriteFile(jsoncPath, []byte(jsoncBody), 0644); wErr != nil {
+		t.Fatal(wErr)
+	}
+	if cErr := configureZed(jsoncPath, execPath); cErr != nil {
+		t.Fatalf("configureZed JSONC failed: %v", cErr)
+	}
+	rawJSONC, rErr := os.ReadFile(jsoncPath)
+	if rErr != nil {
+		t.Fatal(rErr)
+	}
+	var parsedJSONC map[string]interface{}
+	if uErr := json.Unmarshal(rawJSONC, &parsedJSONC); uErr != nil {
+		t.Fatalf("unmarshal JSONC: %v", uErr)
+	}
+	if _, hasLegacy := parsedJSONC["mcp_servers"]; hasLegacy {
+		t.Errorf("expected empty legacy mcp_servers key to be deleted")
+	}
+	ctxJSONC, _ := parsedJSONC["context_servers"].(map[string]interface{})
+	if _, hasOther := ctxJSONC["other"]; !hasOther {
+		t.Errorf("expected existing context_servers.other preserved")
+	}
+	if _, hasNewSV := ctxJSONC["sv-memory"]; !hasNewSV {
+		t.Errorf("expected context_servers.sv-memory added")
+	}
+
+	// 3. Legacy mcp_servers with both sv-memory and another entry deletes only sv-memory.
+	partialDir := t.TempDir()
+	partialPath := filepath.Join(partialDir, "settings.json")
+	partialBody := `{"mcp_servers": {"sv-memory": {"command": "/old"}, "another": {"command": "foo"}}}`
+	if wErr := os.WriteFile(partialPath, []byte(partialBody), 0644); wErr != nil {
+		t.Fatal(wErr)
+	}
+	if cErr := configureZed(partialPath, execPath); cErr != nil {
+		t.Fatalf("configureZed partial failed: %v", cErr)
+	}
+	rawPartial, rErr := os.ReadFile(partialPath)
+	if rErr != nil {
+		t.Fatal(rErr)
+	}
+	var parsedPartial map[string]interface{}
+	if uErr := json.Unmarshal(rawPartial, &parsedPartial); uErr != nil {
+		t.Fatalf("unmarshal partial: %v", uErr)
+	}
+	legacyPartial, hasLegacyPartial := parsedPartial["mcp_servers"].(map[string]interface{})
+	if !hasLegacyPartial {
+		t.Fatalf("expected non-empty mcp_servers preserved")
+	}
+	if _, hasOldSV := legacyPartial["sv-memory"]; hasOldSV {
+		t.Errorf("expected legacy mcp_servers.sv-memory deleted")
+	}
+	if _, hasAnother := legacyPartial["another"]; !hasAnother {
+		t.Errorf("expected mcp_servers.another preserved")
+	}
+
+	// 4. Malformed JSON returns an error without overwriting.
+	badPath := filepath.Join(t.TempDir(), "bad.json")
+	badBody := `{"context_servers": { broken`
+	if wErr := os.WriteFile(badPath, []byte(badBody), 0644); wErr != nil {
+		t.Fatal(wErr)
+	}
+	if cErr := configureZed(badPath, execPath); cErr == nil {
+		t.Fatal("expected error on malformed JSON")
+	}
+	afterBad, rErr := os.ReadFile(badPath)
+	if rErr != nil {
+		t.Fatal(rErr)
+	}
+	if string(afterBad) != badBody {
+		t.Errorf("malformed file overwritten: got %q, want %q", string(afterBad), badBody)
+	}
+}

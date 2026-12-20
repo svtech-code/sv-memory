@@ -326,23 +326,32 @@ func configureZed(configPath string, execPath string) error {
 		return err
 	}
 
-	mcpServersRaw, exists := data["mcp_servers"]
-	var mcpServers map[string]interface{}
+	contextServersRaw, exists := data["context_servers"]
+	var contextServers map[string]interface{}
 	if exists {
-		if val, ok := mcpServersRaw.(map[string]interface{}); ok {
-			mcpServers = val
+		if val, isMap := contextServersRaw.(map[string]interface{}); isMap {
+			contextServers = val
 		}
 	}
-	if mcpServers == nil {
-		mcpServers = make(map[string]interface{})
+	if contextServers == nil {
+		contextServers = make(map[string]interface{})
 	}
 
-	mcpServers["sv-memory"] = map[string]interface{}{
+	contextServers["sv-memory"] = map[string]interface{}{
 		"command": execPath,
 		"args":    []string{"mcp"},
 	}
 
-	data["mcp_servers"] = mcpServers
+	data["context_servers"] = contextServers
+
+	if legacyRaw, hasLegacy := data["mcp_servers"]; hasLegacy {
+		if legacy, isLegacyMap := legacyRaw.(map[string]interface{}); isLegacyMap {
+			delete(legacy, "sv-memory")
+			if len(legacy) == 0 {
+				delete(data, "mcp_servers")
+			}
+		}
+	}
 
 	newData, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
