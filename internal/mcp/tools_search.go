@@ -69,6 +69,16 @@ func (s *Server) handleSearch(ctx context.Context, req mcp.CallToolRequest) (*mc
 		return mcp.NewToolResultError(fmt.Sprintf("failed searching memories: %v", err)), nil
 	}
 
+	broadenedToAny := false
+	if len(results) == 0 && p.matchMode != "any" && len(strings.Fields(p.query)) >= 2 {
+		anyParams := p
+		anyParams.matchMode = "any"
+		if fallback, fErr := s.runMemorySearch(anyParams, communityPaths); fErr == nil && len(fallback) > 0 {
+			results = fallback
+			broadenedToAny = true
+		}
+	}
+
 	// Optional semantic re-ranking: one batched agent call filters/re-orders the
 	// keyword pool by meaning. Fail-open: the keyword results are kept when the
 	// agent is unavailable or its response cannot be parsed.
@@ -91,7 +101,7 @@ func (s *Server) handleSearch(ctx context.Context, req mcp.CallToolRequest) (*mc
 	// annotated without a per-row query.
 	whereByID := s.resultWherePaths(results)
 
-	return s.respond(req, s.renderSearchResults(results, whereByID, communityPaths, p.pathFilter, p.offset, p.semantic, semanticUsed, reasons)), nil
+	return s.respond(req, s.renderSearchResults(results, whereByID, communityPaths, p.pathFilter, p.offset, p.semantic, semanticUsed, broadenedToAny, reasons)), nil
 }
 
 // parseSearchParams extracts and clamps the sv_mem_search inputs.
@@ -146,9 +156,12 @@ func (s *Server) runMemorySearch(p searchParams, communityPaths map[string]bool)
 // one row per result with the essentials) plus the inline expansion of the top-1
 // hit, annotating graph-community rows with a [graph] marker when graph_boost
 // expanded the search beyond the exact path.
-func (s *Server) renderSearchResults(results []*memory.MemorySearchResult, whereByID map[string]string, communityPaths map[string]bool, pathFilter string, offset int, semanticRequested, semanticUsed bool, reasons map[string]string) string {
+func (s *Server) renderSearchResults(results []*memory.MemorySearchResult, whereByID map[string]string, communityPaths map[string]bool, pathFilter string, offset int, semanticRequested, semanticUsed, broadenedToAny bool, reasons map[string]string) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Found %d relevant project memories (use `sv_mem_get` for full content, `sv_mem_timeline` for context):\n\n", len(results))
+	if broadenedToAny {
+		sb.WriteString("*Broadened search to `match_mode=\"any\"` (0 exact all-token matches).*\n")
+	}
 	if semanticUsed {
 		sb.WriteString("*Semantic recall: ranked by meaning with the agent CLI.*\n")
 	} else if semanticRequested {

@@ -426,3 +426,59 @@ func TestSearchTruncatesTableTitleAndFiltersCommitNoise(t *testing.T) {
 		t.Errorf("expected explicit category='journal' to include git commit journal, got:\n%s", jText)
 	}
 }
+
+func TestSearchAutoBroadensToAnyOnZeroMultiTokenResults(t *testing.T) {
+	tempDir, pool, cfg := setupTestEnv(t)
+	defer cleanupTestEnv(tempDir, pool)
+
+	for _, m := range []*memory.Memory{
+		{ID: "sb-1", Category: "decision", What: "database connection pooling", Why: "concurrency", Learned: "use pool"},
+		{ID: "sb-2", Category: "decision", What: "frontend theme tokens", Why: "design", Learned: "use css vars"},
+	} {
+		m.ProjectID = cfg.ProjectID
+		m.CreatedAt = time.Now()
+		if _, err := memory.SaveMemory(pool.Writer, m); err != nil {
+			t.Fatalf("seed failed: %v", err)
+		}
+	}
+
+	srv := NewServer(pool, cfg)
+	searchTool := srv.GetTool("sv_mem_search")
+	ctx := context.Background()
+
+	run := func(args map[string]any) string {
+		req := mcpgo.CallToolRequest{}
+		req.Params.Name = "sv_mem_search"
+		req.Params.Arguments = args
+		res, err := searchTool.Handler(ctx, req)
+		if err != nil || res.IsError {
+			t.Fatalf("search failed: err=%v, res=%v", err, res)
+		}
+		return textContent(res.Content[0])
+	}
+
+	// 1. Multi-token query in explicit match_mode="all" with 0 exact hits -> auto-broadens to "any".
+	allOut := run(map[string]any{"query": "database nonexistenttokenxyz", "match_mode": "all"})
+	if !strings.Contains(allOut, "sb-1") {
+		t.Fatalf("expected sb-1 via match_mode=any fallback, got:\n%s", allOut)
+	}
+	if !strings.Contains(allOut, "Broadened search to") {
+		t.Errorf("expected broadened-search notice, got:\n%s", allOut)
+	}
+
+	// 2. Multi-token query in default (hybrid) mode where subword similarity on
+	// What is below threshold -> hybrid returns 0 hits and auto-broadens to "any".
+	defOut := run(map[string]any{"query": "design nonexistenttokenxyz"})
+	if !strings.Contains(defOut, "sb-2") {
+		t.Fatalf("expected sb-2 via default hybrid->any fallback, got:\n%s", defOut)
+	}
+	if !strings.Contains(defOut, "Broadened search to") {
+		t.Errorf("expected broadened-search notice in default mode, got:\n%s", defOut)
+	}
+
+	// 3. Single-token query with 0 hits must NOT trigger fallback.
+	singleOut := run(map[string]any{"query": "nonexistenttokenxyz", "match_mode": "all"})
+	if !strings.Contains(singleOut, "No relevant project memories found") {
+		t.Errorf("expected no results for single-token miss, got:\n%s", singleOut)
+	}
+}

@@ -137,7 +137,11 @@ func SearchMemoriesHybrid(db *sql.DB, projectID, searchTerm, category, pathFilte
 		if seen[r.ID] {
 			continue
 		}
-		memVec := extractSubwords(r.What)
+		memText := r.What
+		if r.TopicKey != "" {
+			memText += " " + r.TopicKey
+		}
+		memVec := extractSubwords(memText)
 		sim := CosineSimilarity(queryVec, memVec)
 		if sim >= 0.15 { // Relevant semantic similarity threshold
 			// Adjust composite score with semantic similarity
