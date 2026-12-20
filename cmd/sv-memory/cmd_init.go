@@ -107,7 +107,7 @@ var initCmd = &cobra.Command{
 		}
 		defer database.Close()
 
-		if err := db.MigrateProjectID(database, cfg.LegacyProjectID, cfg.ProjectID, cfg.ProjName, cfg.ProjPath); err != nil {
+		if err = db.MigrateProjectID(database, cfg.LegacyProjectID, cfg.ProjectID, cfg.ProjName, cfg.ProjPath); err != nil {
 			return err
 		}
 
@@ -314,7 +314,7 @@ var mcpCmd = &cobra.Command{
 		}
 		defer pool.Close()
 
-		if err := db.MigrateProjectID(pool.Writer, cfg.LegacyProjectID, cfg.ProjectID, cfg.ProjName, cfg.ProjPath); err != nil {
+		if err = db.MigrateProjectID(pool.Writer, cfg.LegacyProjectID, cfg.ProjectID, cfg.ProjName, cfg.ProjPath); err != nil {
 			return err
 		}
 
