@@ -58,6 +58,9 @@ func TestSessionSubcommandsRegistered(t *testing.T) {
 // end -> active becomes none. Verifies state through the memory store, matching
 // the MCP handlers' behavior so agent hooks/plugins can drive the same flow.
 func TestSessionLifecycleCLI(t *testing.T) {
+	fakeHome := t.TempDir()
+	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
 	tempDir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(tempDir, ".git"), 0755); err != nil {
 		t.Fatalf("mkdir .git: %v", err)

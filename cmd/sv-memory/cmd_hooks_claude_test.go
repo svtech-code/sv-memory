@@ -13,6 +13,9 @@ import (
 )
 
 func TestRunClaudeSessionStartUninitializedNoop(t *testing.T) {
+	fakeHome := t.TempDir()
+	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
 	uninit := t.TempDir()
 	var out bytes.Buffer
 	if err := runClaudeSessionStart(&out, uninit); err != nil {

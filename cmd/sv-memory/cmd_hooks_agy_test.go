@@ -15,6 +15,9 @@ import (
 
 func setupAgyTestWorkspace(t *testing.T) (string, *config.Config) {
 	t.Helper()
+	fakeHome := t.TempDir()
+	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
 	ws := t.TempDir()
 	svDir := filepath.Join(ws, ".sv-memory")
 	if err := os.MkdirAll(svDir, 0755); err != nil {
